@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.7
+
+**Fixed**
+
+- YouTube playlists could end with "yt-dlp found nothing to download". In a
+  playlist, failing videos are skipped so one broken video does not stop the
+  rest, but their reasons were thrown away, so YouTube's bot check went
+  unnoticed and the other kinds of YouTube player were never tried. Now the
+  real reason is shown, and a bot check tries the other players, as for
+  single videos.
+- "The page needs to be reloaded" from YouTube is treated as a bot check
+  too.
+- A private or deleted video in a playlist is no longer given as the reason
+  when the whole playlist fails.
+
 ## 3.6
 
 Built on 3.0, which is the stable version; 3.1 to 3.5 were withdrawn.

@@ -555,3 +555,46 @@ def test_a_small_playlist_has_no_warning(anydl, monkeypatch):
     monkeypatch.setattr(anydl, "playlist_info", lambda u: ("Small", 100))
     run_job(anydl, "video", "https://www.youtube.com/playlist?list=PL0123456789abcdef")
     assert "That is a lot" not in (anydl.base / "anydl_message.txt").read_text()
+
+
+# ---------------------------------------------------------------- playlist errors
+
+@needs_ytdlp
+def test_playlist_bot_check_is_not_hidden(anydl, monkeypatch, tmp_path):
+    """In playlists yt-dlp skips failing videos; their reasons must still count."""
+    tried = []
+
+    def extract(self, url, *a, **k):
+        clients = (self.params.get("extractor_args") or {}).get("youtube", {}).get("player_client")
+        tried.append(clients)
+        log = self.params["logger"]
+        if clients is None:
+            log.error("ERROR: [youtube] a: Sign in to confirm you’re not a bot. Use --cookies")
+            log.error("ERROR: [youtube] b: Please sign in. Use --cookies-from-browser")
+            return {}
+        if clients == ["tv", "web_safari"]:
+            log.error("ERROR: [youtube] a: The page needs to be reloaded.")
+            log.error("ERROR: [youtube] b: This video is private. If the owner")
+            return {}
+        folder = os.path.dirname(self.params["outtmpl"]["default"])
+        open(os.path.join(folder, "Ch ~~ A video ~~ Youtube ~~ a.mp4"), "wb").write(b"x")
+        log.error("ERROR: [youtube] b: This video is private.")   # one private video is fine
+        return {}
+
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info", extract)
+    files = anydl.try_ytdlp("https://www.youtube.com/playlist?list=PL0123456789abcdef", str(tmp_path), playlist=2)
+    assert tried == [None, ["tv", "web_safari"], ["web_embedded", "tv_downgraded"]]
+    assert len(files) == 1
+
+
+@needs_ytdlp
+def test_playlist_gives_the_real_reason(anydl, monkeypatch, tmp_path):
+    def extract(self, url, *a, **k):
+        self.params["logger"].error("ERROR: [youtube] b: This video is private.")
+        self.params["logger"].error("ERROR: [youtube] a: HTTP Error 429: Too Many Requests")
+        return {}
+
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info", extract)
+    with pytest.raises(anydl.Failed) as failure:
+        anydl.try_ytdlp("https://www.youtube.com/playlist?list=PL0123456789abcdef", str(tmp_path), playlist=2)
+    assert "429" in str(failure.value)                        # not "found nothing to download"

@@ -56,7 +56,7 @@ import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
 
-VERSION = "3.6"
+VERSION = "3.7"
 
 BASE = os.environ.get("ANYDL_DIR") or os.environ.get("SHORTCUTS") or os.getcwd()
 TMP = os.path.join(BASE, "anydl_tmp")
@@ -147,7 +147,10 @@ BOT_FIX_STAMP = os.path.join(BASE, "anydl_botfix.txt")
 # None of them needs a GVS PO token for its formats (web_safari and mweb
 # only for their HLS formats), which AnyDL cannot generate on iOS.
 YOUTUBE_FALLBACK_CLIENTS = [["tv", "web_safari"], ["web_embedded", "tv_downgraded"], ["mweb"]]
-BOT_CHECK = re.compile(r"confirm you.re not a bot|LOGIN_REQUIRED", re.I)
+BOT_CHECK = re.compile(r"confirm you.re not a bot|LOGIN_REQUIRED|page needs to be reloaded", re.I)
+# Errors about one video in a playlist (it is private or gone), not about
+# the whole download.
+ONE_VIDEO_GONE = re.compile(r"private|unavailable|removed|deleted|terminated|members|copyright", re.I)
 PLAYLISTS_FOLDER = "Playlists"
 
 # Set once control has been handed back to Shortcuts or to the preview.
@@ -1359,6 +1362,13 @@ def try_ytdlp(url, folder, audio=False, referer=None, options=None, playlist=0):
                 stop_solver_navigation()
                 with yt_dlp.YoutubeDL(opts) as ydl:
                     info = ydl.extract_info(url) or {}
+                if log.errors and not collect(folder):
+                    # Nothing came down, but yt-dlp said why (in playlists
+                    # it skips failing videos instead of stopping): use that
+                    # reason, so the bot-check fallbacks below get a chance.
+                    bot = [e for e in log.errors if BOT_CHECK.search(e)]
+                    general = [e for e in log.errors if not ONE_VIDEO_GONE.search(e)]
+                    raise RuntimeError((bot or general or log.errors)[-1])
                 if not audio and not playlist and info.get("width") and info.get("height"):
                     fps = (" · %d fps" % round(info["fps"])) if info.get("fps") else ""
                     codec = CODEC_NAMES.get((info.get("vcodec") or "").split(".")[0], "")
