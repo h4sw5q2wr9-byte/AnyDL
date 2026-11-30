@@ -33,6 +33,8 @@ Look, ready to save to Photos or Files.
   with its cover image, and videos can get built-in subtitles.
 - **Playlists, channels and profiles.** Download all, or choose how many,
   as many as you like (a warning appears above 100); they are saved together in a folder in the Files app.
+  If a big playlist stops halfway, **Continue download** in the main menu picks it
+  up where it stopped.
 - **An organized library.** Everything lands in Files, sorted into Videos,
   Audio, Photos, Files and Playlists, with a list of recent downloads.
 - **Stays current.** The downloaders update themselves once a week, and

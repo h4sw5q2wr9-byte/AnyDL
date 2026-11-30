@@ -511,7 +511,7 @@ def test_playlist_asks_how_many_then_saves_a_folder(anydl, monkeypatch, tmp_path
     assert (anydl.base / "anydl_choices.txt").read_text().split("\n") == choices
     asked = {}
 
-    def fake_download(url, folder, audio=False, referer=None, options=None, playlist=0):
+    def fake_download(url, folder, audio=False, referer=None, options=None, playlist=0, **kw):
         asked["playlist"] = playlist
         made = []
         for n in range(playlist):
@@ -539,7 +539,7 @@ def test_a_big_playlist_has_no_limit_but_a_warning(anydl, monkeypatch):
     assert "has 250 videos" in message and "That is a lot" in message
     asked = {}
 
-    def fake_download(url, folder, audio=False, referer=None, options=None, playlist=0):
+    def fake_download(url, folder, audio=False, referer=None, options=None, playlist=0, **kw):
         asked["playlist"] = playlist
         return []
 
@@ -598,3 +598,84 @@ def test_playlist_gives_the_real_reason(anydl, monkeypatch, tmp_path):
     with pytest.raises(anydl.Failed) as failure:
         anydl.try_ytdlp("https://www.youtube.com/playlist?list=PL0123456789abcdef", str(tmp_path), playlist=2)
     assert "429" in str(failure.value)                        # not "found nothing to download"
+
+
+# ---------------------------------------------------------------- continue a playlist
+
+def start_playlist(anydl, monkeypatch, count=4):
+    monkeypatch.setattr(anydl, "is_playlist_link", lambda u: True)
+    monkeypatch.setattr(anydl, "playlist_info", lambda u: ("Big list", count))
+    assert run_job(anydl, "video", "https://www.youtube.com/playlist?list=PL0123456789abcdef") == "PLAYLIST"
+
+
+def test_a_stopped_playlist_can_be_continued(anydl, monkeypatch):
+    start_playlist(anydl, monkeypatch)
+    runs = []
+
+    def download(url, folder, audio=False, referer=None, options=None, playlist=0,
+                 archive=None, on_item=None):
+        runs.append(sorted(os.listdir(folder)))
+        assert archive == os.path.join(folder, ".anydl-done.txt")
+        for n in range(playlist):
+            name = os.path.join(folder, "Ch ~~ Clip %d ~~ Youtube ~~ id%d.mp4" % (n, n))
+            if any(f.startswith(("Ch - Clip %d" % n, "Ch ~~ Clip %d " % n)) for f in os.listdir(folder)):
+                continue                                   # in the archive: skipped
+            on_item()
+            open(name, "wb").write(b"x")
+            if len(runs) == 1 and n == 1:
+                raise anydl.Failed("Connection lost.")     # stops after 2 of 4
+        on_item()
+        return anydl.collect(folder)
+
+    monkeypatch.setattr(anydl, "try_ytdlp", download)
+    assert run_job(anydl, "playlist", "4").startswith("Connection lost")
+    info = (anydl.base / "anydl_resume.txt").read_text()
+    assert info == "Big list · 1 of 4 saved" or info == "Big list · 2 of 4 saved"
+    folder = anydl.library / "Playlists" / "Big list"
+    assert sorted(os.listdir(folder))[:1] == ["Ch - Clip 0.mp4"]     # tidy names while it runs
+
+    assert run_job(anydl, "resume") == "SAVED"
+    names = sorted(f for f in os.listdir(folder) if not f.startswith("."))
+    assert names == ["Ch - Clip 0.mp4", "Ch - Clip 1.mp4", "Ch - Clip 2.mp4", "Ch - Clip 3.mp4"]
+    assert not (anydl.base / "anydl_resume.txt").exists()            # done: nothing to continue
+    assert not (anydl.base / "anydl_resume.json").exists()
+    assert "Saved 4 videos" in (anydl.base / "anydl_message.txt").read_text()
+
+
+def test_missing_videos_can_be_tried_again(anydl, monkeypatch):
+    start_playlist(anydl, monkeypatch, count=3)
+
+    def download(url, folder, audio=False, referer=None, options=None, playlist=0,
+                 archive=None, on_item=None):
+        open(os.path.join(folder, "one.mp4"), "wb").write(b"x")       # 1 of 3 worked
+        return anydl.collect(folder)
+
+    monkeypatch.setattr(anydl, "try_ytdlp", download)
+    assert run_job(anydl, "playlist", "3") == "SAVED"
+    assert "Continue download" in (anydl.base / "anydl_message.txt").read_text()
+    assert (anydl.base / "anydl_resume.txt").read_text() == "Big list · 1 of 3 saved"
+
+
+def test_nothing_to_continue(anydl):
+    assert run_job(anydl, "resume") == "There is no download to continue."
+
+
+@needs_ytdlp
+def test_playlist_folder_is_kept_between_attempts(anydl, monkeypatch, tmp_path):
+    folder = tmp_path / "list"
+    folder.mkdir()
+    (folder / "already.mp4").write_bytes(b"x")
+    seen = []
+
+    def extract(self, url, *a, **k):
+        seen.append(self.params.get("download_archive"))
+        self.params["match_filter"]({"title": "t", "playlist_index": 1}, incomplete=False)
+        return {}
+
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info", extract)
+    called = []
+    files = anydl.try_ytdlp("https://www.youtube.com/playlist?list=PL0123456789abcdef", str(folder),
+                            playlist=3, archive=str(folder / ".anydl-done.txt"),
+                            on_item=lambda: called.append(1))
+    assert seen[0] == str(folder / ".anydl-done.txt") and called
+    assert [os.path.basename(f) for f in files] == ["already.mp4"]   # not emptied

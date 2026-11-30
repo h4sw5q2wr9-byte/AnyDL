@@ -219,6 +219,11 @@ if @update contains "." {
     }
 }
 
+/* A playlist download that stopped before it finished (a-Shell closed,
+   the connection dropped, or some videos failed), offered in the main menu. */
+const resumeFile = aShellGet("anydl_resume.txt", false, true)
+@resume = "{resumeFile}"
+
 /* ------------------------------------------------ What was shared. */
 /* A link (shared, or on the clipboard) opens the download menu. A photo,
    video or audio file shared to AnyDL opens the matching media tools. */
@@ -269,6 +274,9 @@ repeat round for 60 {
             @homeItems += "@@CARD(File|Documents, archives, anything linked|file)@@"
             @homeItems += "@@CARD(More|Media tools, my downloads, settings|more)@@"
         } else {
+            if @resume contains " saved" {
+                @homeItems += "@@CARD(Continue download|{@resume}|resume)@@"
+            }
             @homeItems += "@@CARD(Download a link|Paste a link to a video, song or file|link)@@"
             @homeItems += "@@CARD(Media tools|Edit videos, photos and audio|tools)@@"
             @homeItems += "@@CARD(My downloads|Recent downloads and your folders|library)@@"
@@ -307,6 +315,26 @@ repeat round for 60 {
         }
         if @menuPick == "Settings" {
             @view = "settings"
+        }
+        if @menuPick == "Continue download" {
+            /* Finished videos are kept and skipped; a half-downloaded one
+               goes on where it stopped. */
+            menu "{@resume}" {
+                item "Continue":
+                    aShellPut(scriptFile, true)
+                    const resumeJobText = "resume\n{@settings}"
+                    const resumeJobFile = setName(resumeJobText, "anydl_job.txt", true)
+                    aShellPut(resumeJobFile, true)
+                    aShellRun("cd $SHORTCUTS\npython anydl.py", "open", false)
+                    stop()
+                item "Stop it and keep what is saved":
+                    const stoppedText = "stopped"
+                    const stoppedFile = setName(stoppedText, "anydl_resume.txt", true)
+                    aShellPut(stoppedFile, true)
+                    @resume = ""
+                item "Back":
+                    nothing()
+            }
         }
     }
 

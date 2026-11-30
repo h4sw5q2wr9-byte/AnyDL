@@ -106,3 +106,10 @@ def test_video_sizes_use_the_multiplication_sign():
     sizes = re.findall(r'encodeVideo\w*\([^)]*"([^"]*\d+[x×]\d+)"', code)
     sizes += re.findall(r'"WFMediaSize": "([^"]+)"', code)
     assert sizes and all("x" not in size for size in sizes), sizes
+
+
+def test_a_stopped_download_can_be_continued_from_the_menu():
+    home = blocks()["home"]
+    assert "@@CARD(Continue download|{@resume}|resume)@@" in home
+    assert '"resume\\n{@settings}"' in home
+    assert 'aShellGet("anydl_resume.txt", false, true)' in code

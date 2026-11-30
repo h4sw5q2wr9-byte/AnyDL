@@ -3,7 +3,7 @@
 // Usage: node tools/render_icons.js <lucide icons folder> <output folder> [preview.png]
 const { chromium } = require('playwright');
 const fs = require('fs');
-const [src, out, preview] = process.argv.slice(2);
+const [src, out, preview, only] = process.argv.slice(2);
 const RED = '#D95757', BLUE = '#4B69D9', ORANGE = '#E8914F', GREEN = '#55A072', PURPLE = '#8E5BD9',
       TEAL = '#3AA6B9', GRAY = '#8E8E93', YELLOW = '#D9A928', PINK = '#D9578E', INDIGO = '#5856D6',
       CRIMSON = '#D64541', SKY = '#3A8FD9';
@@ -29,11 +29,14 @@ const icons = [
   ['resize', 'scaling', TEAL], ['removebg', 'eraser', PINK], ['privacy', 'map-pin-off', GREEN],
   ['flip', 'flip-horizontal-2', SKY], ['folders', 'folders', TEAL], ['storage', 'hard-drive', YELLOW],
   ['downloads', 'sliders-horizontal', RED], ['photocompress', 'image-down', PURPLE],
+  // 3.8
+  ['resume', 'circle-play', GREEN],
 ];
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 120, height: 120 }, deviceScaleFactor: 1 });
   for (const [name, lucide, color] of icons) {
+    if (only && name !== only) continue;
     const svg = fs.readFileSync(`${src}/${lucide}.svg`, 'utf8').replace(/<!--[\s\S]*?-->/, '');
     await p.setContent(`<html><body style="margin:0;background:transparent">
       <div style="width:120px;height:120px;border-radius:27px;background:${color};color:#fff;display:flex;align-items:center;justify-content:center">

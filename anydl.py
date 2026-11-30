@@ -56,7 +56,7 @@ import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
 
-VERSION = "3.7"
+VERSION = "3.8"
 
 BASE = os.environ.get("ANYDL_DIR") or os.environ.get("SHORTCUTS") or os.getcwd()
 TMP = os.path.join(BASE, "anydl_tmp")
@@ -71,6 +71,11 @@ PLAYLIST_FILE = os.path.join(BASE, "anydl_playlist.json")
 MESSAGE_FILE = os.path.join(BASE, "anydl_message.txt")
 OPEN_FILE = os.path.join(BASE, "anydl_open.txt")
 NUMBER_FILE = os.path.join(BASE, "anydl_number.txt")
+# A playlist download that has not finished: what to continue, and one line
+# about it for the shortcut's Continue download row.
+RESUME_FILE = os.path.join(BASE, "anydl_resume.json")
+RESUME_INFO = os.path.join(BASE, "anydl_resume.txt")
+ARCHIVE_NAME = ".anydl-done.txt"   # yt-dlp's list of finished videos, in the playlist folder
 UPDATE_FILE = os.path.join(BASE, "anydl_update.txt")
 UPDATE_STATE_FILE = os.path.join(BASE, "anydl_update_state.json")
 STAMP_FILE = os.path.join(BASE, "anydl_stamp.txt")
@@ -1263,8 +1268,13 @@ def refresh_ytdlp_after_bot_check():
     return ok
 
 
-def try_ytdlp(url, folder, audio=False, referer=None, options=None, playlist=0):
-    """Download with yt-dlp. playlist > 0 downloads that many playlist items."""
+def try_ytdlp(url, folder, audio=False, referer=None, options=None, playlist=0,
+              archive=None, on_item=None):
+    """Download with yt-dlp. playlist > 0 downloads that many playlist items.
+
+    With archive (a file listing finished videos), the folder is a playlist
+    folder that is kept between runs: finished videos are skipped and a
+    half-downloaded one continues. on_item is called before each video."""
     options = options or OPTIONS
     yt_dlp = ensure("yt_dlp", "yt-dlp", extras=("yt-dlp-ejs", "yt-dlp-apple-webkit-jsi"))
     formats = (AUDIO_FORMATS if audio else
@@ -1296,7 +1306,8 @@ def try_ytdlp(url, folder, audio=False, referer=None, options=None, playlist=0):
     i = 0
     while i < len(attempts):
         fmt, merge, cover = attempts[i]
-        empty(folder)
+        if not archive:
+            empty(folder)
         if yt_dlp is None:
             args = ["-f", fmt, "-o", outtmpl, "--no-warnings", "--windows-filenames",
                     "--concurrent-fragments", "4"]
@@ -1313,6 +1324,8 @@ def try_ytdlp(url, folder, audio=False, referer=None, options=None, playlist=0):
                 args += ["--cookies", cookies]
             if clients:
                 args += ["--extractor-args", "youtube:player_client=%s" % ",".join(clients)]
+            if archive:
+                args += ["--download-archive", archive]
             py = sys.executable or "python3"
             if not _run_tool(["yt-dlp", [py, "-m", "yt_dlp"]], args + [url]):
                 error = "yt-dlp could not download this link."
@@ -1328,7 +1341,7 @@ def try_ytdlp(url, folder, audio=False, referer=None, options=None, playlist=0):
                 "logger": log,
                 "progress_hooks": [progress_hook],
                 "postprocessor_hooks": [step_hook],
-                "match_filter": title_hook,
+                "match_filter": with_callback(title_hook, on_item),
                 "retries": 3,
                 "fragment_retries": 5,
                 "concurrent_fragment_downloads": 4,
@@ -1358,6 +1371,8 @@ def try_ytdlp(url, folder, audio=False, referer=None, options=None, playlist=0):
                 opts["cookiefile"] = cookies
             if clients:
                 opts["extractor_args"] = {"youtube": {"player_client": clients}}
+            if archive:
+                opts["download_archive"] = archive
             try:
                 stop_solver_navigation()
                 with yt_dlp.YoutubeDL(opts) as ydl:
@@ -1420,8 +1435,21 @@ def try_ytdlp(url, folder, audio=False, referer=None, options=None, playlist=0):
         if files:
             error = "The video and sound could not be joined (ffmpeg is missing)."
         i += 1
-    empty(folder)
+    if not archive:
+        empty(folder)
     raise Failed(error or "yt-dlp found nothing to download.")
+
+
+def with_callback(match_filter, callback):
+    """yt-dlp's match filter runs before each video; also call callback there."""
+    if callback is None:
+        return match_filter
+
+    def run_both(info, incomplete=False):
+        if not incomplete:
+            callback()
+        return match_filter(info, incomplete)
+    return run_both
 
 
 # ---------------------------------------------------------------- playlists
@@ -1499,7 +1527,7 @@ def ask_playlist_count(mode, url, options):
 
 
 def run_playlist(lines):
-    """Download the amount chosen in the shortcut into its own Files folder."""
+    """Start downloading the amount chosen in the shortcut into its own folder."""
     try:
         with open(PLAYLIST_FILE, encoding="utf-8") as f:
             job = json.load(f)
@@ -1509,29 +1537,99 @@ def run_playlist(lines):
     if not m:
         raise Failed("Nothing was selected.")
     most = job.get("most") or int(m.group(1))
-    amount = max(1, min(int(m.group(1)), most))
+    job["amount"] = max(1, min(int(m.group(1)), most))
     title = nice_title(job.get("title") or "") or "Playlist"
-    say("%d from %s" % (amount, title))
-    files = try_ytdlp(job["url"], new_folder("playlist"), audio=(job.get("mode") == "audio"),
-                      options=job.get("options"), playlist=amount)
     folder = os.path.join(VISIBLE_DIR, PLAYLISTS_FOLDER, safe_name(title, "Playlist"))
     n = 2
     base = folder
     while os.path.exists(folder):
         folder = "%s (%d)" % (base, n)
         n += 1
-    os.makedirs(folder)
-    for src in files:
-        dest = os.path.join(folder, os.path.basename(src))
-        shutil.move(src, dest)
-        os.utime(dest)
+    job["folder"] = folder
+    job["title"] = title
+    # Saved before anything downloads, so a download that stops for any
+    # reason can be continued from the shortcut's menu.
+    with open(RESUME_FILE, "w", encoding="utf-8") as f:
+        json.dump(job, f)
+    say("%d from %s" % (job["amount"], title))
+    return download_playlist(job)
+
+
+def resume_playlist():
+    """Continue a playlist download that stopped."""
+    try:
+        with open(RESUME_FILE, encoding="utf-8") as f:
+            job = json.load(f)
+    except (OSError, ValueError):
+        forget_resume()
+        raise Failed("There is no download to continue.")
+    done = len(playlist_media(job["folder"]))
+    say("Continuing %s: %d of %d saved" % (job["title"], done, job["amount"]))
+    return download_playlist(job)
+
+
+def forget_resume():
+    for path in (RESUME_FILE, RESUME_INFO):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def playlist_media(folder):
+    return [f for f in collect(folder) if ext_of(f) in VIDEO_EXT | AUDIO_EXT]
+
+
+def write_resume_info(job):
+    """One line for the shortcut's Continue download row (vCard-safe text)."""
+    done = len(playlist_media(job["folder"]))
+    title = re.sub(r'[;"\\]', " ", job.get("title") or "Playlist")[:40].strip()
+    with open(RESUME_INFO, "w", encoding="utf-8") as f:
+        f.write("%s · %d of %d saved" % (title, done, job["amount"]))
+
+
+def download_playlist(job):
+    folder, amount = job["folder"], job["amount"]
+    os.makedirs(folder, exist_ok=True)
+    archive = os.path.join(folder, ARCHIVE_NAME)
+
+    def item_started():
+        # The videos before this one are finished: give them their tidy
+        # names now and update the saved progress.
+        tidy_media_names(playlist_media(folder))
+        write_resume_info(job)
+
+    write_resume_info(job)
+    try:
+        try_ytdlp(job["url"], folder, audio=(job.get("mode") == "audio"),
+                  options=job.get("options"), playlist=amount, archive=archive,
+                  on_item=item_started)
+    except Failed:
+        tidy_media_names(playlist_media(folder))
+        write_resume_info(job)
+        note("Saved so far: %d of %d. Choose Continue download in the AnyDL menu to "
+             "go on where it stopped." % (len(playlist_media(folder)), amount))
+        raise
+    files = tidy_media_names(playlist_media(folder))
+    for path in files:
+        os.utime(path)
+    missing = amount - len(files)
+    if missing > 0:
+        write_resume_info(job)
+        extra = (" %d could not be downloaded; Continue download in the AnyDL menu tries "
+                 "them again." % missing)
+    else:
+        forget_resume()
+        try:
+            os.remove(archive)
+        except OSError:
+            pass
+        extra = ""
     what = "video" if job.get("mode") == "video" else "track"
     what += "" if len(files) == 1 else "s"
-    missing = amount - len(files)
-    note = (" %d could not be downloaded." % missing) if missing > 0 else ""
     with open(MESSAGE_FILE, "w", encoding="utf-8") as f:
         f.write("Saved %d %s in Files › On My iPhone › a-Shell › AnyDL › Playlists › %s.%s"
-                % (len(files), what, os.path.basename(folder), note))
+                % (len(files), what, os.path.basename(folder), extra))
     with open(OPEN_FILE, "w", encoding="utf-8") as f:
         f.write(files_link(folder))
     JOB.update(url=job["url"], mode=job.get("mode", "video"))
@@ -1884,7 +1982,7 @@ def read_job():
     if not payload:
         return None, [], options
     mode = payload[0].lower()
-    if mode in ("pick", "playlist", "again", "clear"):
+    if mode in ("pick", "playlist", "again", "clear", "resume"):
         return mode, payload[1:], options
     rest = " ".join(payload[1:]) if mode in MODES else " ".join(payload)
     if mode not in MODES:
@@ -1982,7 +2080,7 @@ def main():
     cleanup_previous(keep_candidates=(mode in ("pick", "playlist")))
     titles = {"video": "Video", "audio": "Audio", "gallery": "Gallery", "file": "File",
               "pick": "Your picks", "playlist": "Playlist", "again": "Download again",
-              "clear": "Clear downloads"}
+              "clear": "Clear downloads", "resume": "Continue download"}
     host = ""
     if args and mode in MODES:
         host = (urllib.parse.urlsplit(args[0]).hostname or "").replace("www.", "")
@@ -2005,8 +2103,11 @@ def main():
             say(entry.get("title", "")[:width() - 1])
         if mode == "pick":
             files = publish(run_pick(args))
-        elif mode == "playlist":
-            run_playlist(args)
+        elif mode in ("playlist", "resume"):
+            if mode == "resume":
+                resume_playlist()
+            else:
+                run_playlist(args)
             shutil.rmtree(TMP, ignore_errors=True)
             write_status("SAVED")
             say()

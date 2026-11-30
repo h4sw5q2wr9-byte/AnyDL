@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.8
+
+**New**
+
+- **Continue download**: a playlist download that stops before it is done
+  (a-Shell closed, the connection dropped, YouTube blocked it, or some
+  videos failed) can be continued. Open AnyDL without a link and the main
+  menu shows Continue download, with how many are saved, for example
+  "My list · 12 of 50 saved". Finished videos are kept and skipped, and a
+  half-downloaded video goes on where it stopped. Stop it and keep what is
+  saved removes the row.
+- Playlists now download straight into their folder in Files, so finished
+  videos are there, with tidy names, while the rest are still downloading.
+
 ## 3.7
 
 **Fixed**
