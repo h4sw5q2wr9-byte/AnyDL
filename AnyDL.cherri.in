@@ -105,11 +105,27 @@ if @input contains "anydl-return" {
         const savedFile = aShellGet("anydl_message.txt", true, true)
         const folderFile = aShellGet("anydl_open.txt", true, true)
         @folderLink = "{folderFile}"
-        menu "{savedFile}" {
-            item "Open in Files":
-                openURL(@folderLink)
-            item "Done":
-                nothing()
+        @savedText = "{savedFile}"
+        if @savedText contains "Continue download" {
+            /* Some videos are still missing: continue right here. */
+            menu "{@savedText}" {
+                item "Continue download":
+                    const againResumeText = "resume"
+                    const againResumeFile = setName(againResumeText, "anydl_job.txt", true)
+                    aShellPut(againResumeFile, true)
+                    aShellRun("cd $SHORTCUTS\npython anydl.py", "open", false)
+                item "Open in Files":
+                    openURL(@folderLink)
+                item "Done":
+                    nothing()
+            }
+        } else {
+            menu "{@savedText}" {
+                item "Open in Files":
+                    openURL(@folderLink)
+                item "Done":
+                    nothing()
+            }
         }
         stop()
     }

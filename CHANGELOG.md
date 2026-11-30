@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.9
+
+**Improved**
+
+- Playlists no longer look stuck: a-Shell shows which video is being looked
+  up ("4/36 Looking up…"), and for a video that fails, why it was skipped
+  ("4/36 skipped: YouTube thinks this is a bot").
+- Videos that YouTube refuses are tried again right away with YouTube's
+  other kinds of player, up to three more rounds, instead of waiting for
+  Continue download. Finished videos are skipped in each round.
+- When some videos are still missing, the result in Shortcuts has a
+  **Continue download** button next to Open in Files and Done, and says
+  why they are missing.
+
 ## 3.8
 
 **New**

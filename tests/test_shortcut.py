@@ -113,3 +113,10 @@ def test_a_stopped_download_can_be_continued_from_the_menu():
     assert "@@CARD(Continue download|{@resume}|resume)@@" in home
     assert '"resume\\n{@settings}"' in home
     assert 'aShellGet("anydl_resume.txt", false, true)' in code
+
+
+def test_the_playlist_result_offers_continue():
+    second_half = code[code.index('if @input contains "anydl-return"'):code.index("const welcomeText")]
+    saved = second_half[second_half.index('if @status == "SAVED"'):]
+    assert 'item "Continue download":' in saved
+    assert saved.index('item "Continue download":') < saved.index('item "Open in Files":')

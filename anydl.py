@@ -56,7 +56,7 @@ import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
 
-VERSION = "3.8"
+VERSION = "3.9"
 
 BASE = os.environ.get("ANYDL_DIR") or os.environ.get("SHORTCUTS") or os.getcwd()
 TMP = os.path.join(BASE, "anydl_tmp")
@@ -225,8 +225,23 @@ class NeedPlaylistCount(Exception):
     """The link is a playlist; the shortcut must ask how many to download."""
 
 
+_status_shown = False
+
+
 def say(msg=""):
+    global _status_shown
+    if _status_shown:
+        sys.stdout.write("\r" + " " * (width() - 1) + "\r")
+        _status_shown = False
     print(msg, flush=True)
+
+
+def status_line(text):
+    """A line that the next one replaces, for "still working" messages."""
+    global _status_shown
+    sys.stdout.write("\r" + text[:width() - 1].ljust(width() - 1))
+    sys.stdout.flush()
+    _status_shown = True
 
 
 # ---------------------------------------------------------------- terminal
@@ -1162,14 +1177,23 @@ STEP_MESSAGES = {
 
 
 class QuietLog:
-    """yt-dlp's messages, kept out of the terminal; AnyDL shows its own."""
+    """yt-dlp's messages, kept out of the terminal; AnyDL shows its own.
 
-    def __init__(self):
+    In playlists (live) it shows which item is being looked up, and why an
+    item was skipped, so a long playlist never looks stuck."""
+
+    def __init__(self, live=False):
         self.warnings = []
         self.errors = []
+        self.live = live
+        self.item = ""
 
     def debug(self, msg):
-        pass
+        if self.live:
+            m = re.search(r"Downloading item (\d+) of (\d+)", msg)
+            if m:
+                self.item = "%s/%s" % m.groups()
+                status_line("%s Looking up…" % self.item)
 
     info = debug
 
@@ -1178,6 +1202,9 @@ class QuietLog:
 
     def error(self, msg):
         self.errors.append(msg)
+        if self.live:
+            reason = first_sentence(friendly_error(clean_error(msg)))
+            wrap(("%s skipped: %s" % (self.item, reason)).strip(), indent="", then="  ")
 
 
 def ytdlp_hooks(audio):
@@ -1269,7 +1296,7 @@ def refresh_ytdlp_after_bot_check():
 
 
 def try_ytdlp(url, folder, audio=False, referer=None, options=None, playlist=0,
-              archive=None, on_item=None):
+              archive=None, on_item=None, first_clients=None):
     """Download with yt-dlp. playlist > 0 downloads that many playlist items.
 
     With archive (a file listing finished videos), the folder is a playlist
@@ -1285,6 +1312,11 @@ def try_ytdlp(url, folder, audio=False, referer=None, options=None, playlist=0,
         # which limits some sites (YouTube above 360p) to lower quality.
         formats = [f for f in formats if not f[1]] or formats
         note("ffmpeg is not available, so this may be lower quality than you chose.")
+    if playlist and len(formats) > 1:
+        # One pass over a playlist, with yt-dlp choosing the first format
+        # each video has, instead of going through the whole playlist again
+        # for every fallback format.
+        formats = [("/".join(spec for spec, _ in formats), formats[0][1])]
     mp3 = audio and (options.get("audio") or "").lower() == "mp3"
     if mp3 and not ffmpeg:
         note("ffmpeg is not available, so the audio kept its original format.")
@@ -1299,8 +1331,12 @@ def try_ytdlp(url, folder, audio=False, referer=None, options=None, playlist=0,
     cookies = cookie_file()
     if cookies:
         note("Signed in with your cookies.txt.")
-    fallbacks = [list(c) for c in YOUTUBE_FALLBACK_CLIENTS] if is_youtube(url) else []
-    clients = None
+    # Playlist folders (archive) get their other YouTube players from
+    # download_playlist, one round each, so they are not tried here as well.
+    fallbacks = [list(c) for c in YOUTUBE_FALLBACK_CLIENTS] if is_youtube(url) and not archive else []
+    clients = first_clients
+    if first_clients in fallbacks:
+        fallbacks.remove(first_clients)
     attempts = [(fmt, merge, cover) for fmt, merge in formats for cover in ((True, False) if mp3 else (False,))]
 
     i = 0
@@ -1330,7 +1366,7 @@ def try_ytdlp(url, folder, audio=False, referer=None, options=None, playlist=0,
             if not _run_tool(["yt-dlp", [py, "-m", "yt_dlp"]], args + [url]):
                 error = "yt-dlp could not download this link."
         else:
-            log = QuietLog()
+            log = QuietLog(live=bool(playlist))
             progress_hook, step_hook, title_hook = ytdlp_hooks(audio)
             opts = {
                 "format": fmt,
@@ -1600,24 +1636,37 @@ def download_playlist(job):
         write_resume_info(job)
 
     write_resume_info(job)
-    try:
-        try_ytdlp(job["url"], folder, audio=(job.get("mode") == "audio"),
-                  options=job.get("options"), playlist=amount, archive=archive,
-                  on_item=item_started)
-    except Failed:
+    # Videos that fail are skipped, so one bad video does not stop the rest.
+    # Missing ones are then tried again with YouTube's other kinds of player,
+    # which often get through when the first was refused.
+    passes = [None] + ([list(c) for c in YOUTUBE_FALLBACK_CLIENTS] if is_youtube(job["url"]) else [])
+    error = None
+    for n, clients in enumerate(passes):
+        missing = amount - len(playlist_media(folder))
+        if missing <= 0:
+            break
+        if n:
+            say("%d still missing: trying again (%d of %d)…" % (missing, n, len(passes) - 1))
+        try:
+            try_ytdlp(job["url"], folder, audio=(job.get("mode") == "audio"),
+                      options=job.get("options"), playlist=amount, archive=archive,
+                      on_item=item_started, first_clients=clients)
+            error = None
+        except Failed as e:
+            error = e
         tidy_media_names(playlist_media(folder))
+    if error is not None and not playlist_media(folder):
         write_resume_info(job)
-        note("Saved so far: %d of %d. Choose Continue download in the AnyDL menu to "
-             "go on where it stopped." % (len(playlist_media(folder)), amount))
-        raise
+        raise error
     files = tidy_media_names(playlist_media(folder))
     for path in files:
         os.utime(path)
     missing = amount - len(files)
     if missing > 0:
         write_resume_info(job)
-        extra = (" %d could not be downloaded; Continue download in the AnyDL menu tries "
-                 "them again." % missing)
+        why = (" (%s)" % first_sentence(friendly_error(str(error))).rstrip(".")) if error else ""
+        extra = (" %d could not be downloaded yet%s. Continue download tries them again."
+                 % (missing, why))
     else:
         forget_resume()
         try:

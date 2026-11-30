@@ -608,52 +608,84 @@ def start_playlist(anydl, monkeypatch, count=4):
     assert run_job(anydl, "video", "https://www.youtube.com/playlist?list=PL0123456789abcdef") == "PLAYLIST"
 
 
-def test_a_stopped_playlist_can_be_continued(anydl, monkeypatch):
-    start_playlist(anydl, monkeypatch)
-    runs = []
+def fake_playlist(anydl, per_call, fail=False, only_first_player=False):
+    """A stand-in for try_ytdlp that downloads per_call new videos per call."""
+    calls = []
 
     def download(url, folder, audio=False, referer=None, options=None, playlist=0,
-                 archive=None, on_item=None):
-        runs.append(sorted(os.listdir(folder)))
+                 archive=None, on_item=None, first_clients=None):
+        calls.append(first_clients)
         assert archive == os.path.join(folder, ".anydl-done.txt")
+        if only_first_player and first_clients is not None:
+            return [os.path.join(folder, f) for f in os.listdir(folder)]
+        made = 0
         for n in range(playlist):
-            name = os.path.join(folder, "Ch ~~ Clip %d ~~ Youtube ~~ id%d.mp4" % (n, n))
-            if any(f.startswith(("Ch - Clip %d" % n, "Ch ~~ Clip %d " % n)) for f in os.listdir(folder)):
+            if any(f.startswith(("Ch - Clip %d." % n, "Ch ~~ Clip %d " % n)) for f in os.listdir(folder)):
                 continue                                   # in the archive: skipped
+            if made == per_call:
+                if fail:
+                    raise anydl.Failed("Connection lost.")
+                break
             on_item()
-            open(name, "wb").write(b"x")
-            if len(runs) == 1 and n == 1:
-                raise anydl.Failed("Connection lost.")     # stops after 2 of 4
+            open(os.path.join(folder, "Ch ~~ Clip %d ~~ Youtube ~~ id%d.mp4" % (n, n)), "wb").write(b"x")
+            made += 1
         on_item()
-        return anydl.collect(folder)
+        return [os.path.join(folder, f) for f in os.listdir(folder)]
 
+    return download, calls
+
+
+def test_missing_videos_are_retried_with_other_players(anydl, monkeypatch):
+    start_playlist(anydl, monkeypatch)
+    download, calls = fake_playlist(anydl, per_call=1, fail=True)
     monkeypatch.setattr(anydl, "try_ytdlp", download)
-    assert run_job(anydl, "playlist", "4").startswith("Connection lost")
-    info = (anydl.base / "anydl_resume.txt").read_text()
-    assert info == "Big list · 1 of 4 saved" or info == "Big list · 2 of 4 saved"
+    assert run_job(anydl, "playlist", "4") == "SAVED"
+    assert calls == [None, ["tv", "web_safari"], ["web_embedded", "tv_downgraded"], ["mweb"]]
     folder = anydl.library / "Playlists" / "Big list"
-    assert sorted(os.listdir(folder))[:1] == ["Ch - Clip 0.mp4"]     # tidy names while it runs
-
-    assert run_job(anydl, "resume") == "SAVED"
-    names = sorted(f for f in os.listdir(folder) if not f.startswith("."))
-    assert names == ["Ch - Clip 0.mp4", "Ch - Clip 1.mp4", "Ch - Clip 2.mp4", "Ch - Clip 3.mp4"]
+    assert sorted(f for f in os.listdir(folder) if not f.startswith(".")) == [
+        "Ch - Clip 0.mp4", "Ch - Clip 1.mp4", "Ch - Clip 2.mp4", "Ch - Clip 3.mp4"]
     assert not (anydl.base / "anydl_resume.txt").exists()            # done: nothing to continue
-    assert not (anydl.base / "anydl_resume.json").exists()
-    assert "Saved 4 videos" in (anydl.base / "anydl_message.txt").read_text()
+
+
+def test_a_stopped_playlist_can_be_continued(anydl, monkeypatch):
+    start_playlist(anydl, monkeypatch)
+    download, calls = fake_playlist(anydl, per_call=1, only_first_player=True)
+    monkeypatch.setattr(anydl, "try_ytdlp", download)
+    assert run_job(anydl, "playlist", "4") == "SAVED"
+    message = (anydl.base / "anydl_message.txt").read_text()
+    assert "Saved 1 video" in message and "3 could not be downloaded yet" in message
+    assert "Continue download" in message                              # the button in Shortcuts
+    assert (anydl.base / "anydl_resume.txt").read_text() == "Big list · 1 of 4 saved"
+    assert run_job(anydl, "resume") == "SAVED"
+    assert (anydl.base / "anydl_resume.txt").read_text() == "Big list · 2 of 4 saved"
+    folder = anydl.library / "Playlists" / "Big list"
+    assert sorted(f for f in os.listdir(folder) if not f.startswith(".")) == ["Ch - Clip 0.mp4", "Ch - Clip 1.mp4"]
+
+
+def test_a_playlist_that_gets_nothing_says_why(anydl, monkeypatch):
+    start_playlist(anydl, monkeypatch)
+    download, calls = fake_playlist(anydl, per_call=0, fail=True)
+    monkeypatch.setattr(anydl, "try_ytdlp", download)
+    assert run_job(anydl, "playlist", "4") == "Connection lost."
+    assert (anydl.base / "anydl_resume.txt").read_text() == "Big list · 0 of 4 saved"
 
 
 def test_missing_videos_can_be_tried_again(anydl, monkeypatch):
     start_playlist(anydl, monkeypatch, count=3)
-
-    def download(url, folder, audio=False, referer=None, options=None, playlist=0,
-                 archive=None, on_item=None):
-        open(os.path.join(folder, "one.mp4"), "wb").write(b"x")       # 1 of 3 worked
-        return anydl.collect(folder)
-
+    download, calls = fake_playlist(anydl, per_call=1, only_first_player=True)
     monkeypatch.setattr(anydl, "try_ytdlp", download)
     assert run_job(anydl, "playlist", "3") == "SAVED"
-    assert "Continue download" in (anydl.base / "anydl_message.txt").read_text()
     assert (anydl.base / "anydl_resume.txt").read_text() == "Big list · 1 of 3 saved"
+
+
+def test_playlist_lines_show_what_happens(anydl, capsys):
+    log = anydl.QuietLog(live=True)
+    log.debug("[download] Downloading item 4 of 36")
+    log.error("ERROR: [youtube] abc: Sign in to confirm you’re not a bot. Use --cookies")
+    out = capsys.readouterr().out
+    assert "4/36 Looking up" in out
+    assert "4/36 skipped: YouTube thinks this is" in out and "bot" in out
+    assert all(len(line) <= 40 for line in out.replace("\r", "\n").split("\n"))
 
 
 def test_nothing_to_continue(anydl):
@@ -679,3 +711,21 @@ def test_playlist_folder_is_kept_between_attempts(anydl, monkeypatch, tmp_path):
                             on_item=lambda: called.append(1))
     assert seen[0] == str(folder / ".anydl-done.txt") and called
     assert [os.path.basename(f) for f in files] == ["already.mp4"]   # not emptied
+
+
+@needs_ytdlp
+def test_a_playlist_is_gone_through_once(anydl, monkeypatch, tmp_path):
+    runs = []
+
+    def extract(self, url, *a, **k):
+        runs.append(self.params["format"])
+        self.params["logger"].error("ERROR: [youtube] a: Requested format is not available.")
+        return {}
+
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info", extract)
+    with pytest.raises(anydl.Failed):
+        anydl.try_ytdlp("https://www.youtube.com/playlist?list=PL0123456789abcdef", str(tmp_path),
+                        playlist=3, archive=str(tmp_path / ".anydl-done.txt"))
+    assert len(runs) == 1                     # all formats in one choice list
+    (spec, _), (single, _) = anydl.video_formats("Best", "Any", "Most compatible")
+    assert runs[0] == spec + "/" + single
