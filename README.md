@@ -32,7 +32,7 @@ Look, ready to save to Photos or Files.
   240p, a frame-rate limit, or ask every time. Audio can be saved as MP3
   with its cover image, and videos can get built-in subtitles.
 - **Playlists, channels and profiles.** Download all, or choose how many,
-  up to 100; they are saved together in a folder in the Files app.
+  as many as you like (a warning appears above 100); they are saved together in a folder in the Files app.
 - **An organized library.** Everything lands in Files, sorted into Videos,
   Audio, Photos, Files and Playlists, with a list of recent downloads.
 - **Stays current.** The downloaders update themselves once a week, and

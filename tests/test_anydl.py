@@ -526,3 +526,32 @@ def test_playlist_asks_how_many_then_saves_a_folder(anydl, monkeypatch, tmp_path
     assert len(list((anydl.library / "Playlists" / "My list").iterdir())) == count
     assert "Saved %d" % count in (anydl.base / "anydl_message.txt").read_text()
     assert (anydl.base / "anydl_open.txt").read_text().startswith("shareddocuments://")
+
+
+def test_a_big_playlist_has_no_limit_but_a_warning(anydl, monkeypatch):
+    url = "https://www.youtube.com/playlist?list=PL0123456789abcdef"
+    monkeypatch.setattr(anydl, "is_playlist_link", lambda u: True)
+    monkeypatch.setattr(anydl, "playlist_info", lambda u: ("Huge", 250))
+    assert run_job(anydl, "video", url) == "PLAYLIST"
+    assert (anydl.base / "anydl_choices.txt").read_text().split("\n") == ["All 250 videos", "Choose a number"]
+    assert (anydl.base / "anydl_number.txt").read_text() == "How many videos? (1 to 250)"
+    message = (anydl.base / "anydl_message.txt").read_text()
+    assert "has 250 videos" in message and "That is a lot" in message
+    asked = {}
+
+    def fake_download(url, folder, audio=False, referer=None, options=None, playlist=0):
+        asked["playlist"] = playlist
+        return []
+
+    monkeypatch.setattr(anydl, "try_ytdlp", fake_download)
+    run_job(anydl, "playlist", "250")
+    assert asked["playlist"] == 250
+    run_job(anydl, "playlist", "9999")
+    assert asked["playlist"] == 250                       # never more than there are
+
+
+def test_a_small_playlist_has_no_warning(anydl, monkeypatch):
+    monkeypatch.setattr(anydl, "is_playlist_link", lambda u: True)
+    monkeypatch.setattr(anydl, "playlist_info", lambda u: ("Small", 100))
+    run_job(anydl, "video", "https://www.youtube.com/playlist?list=PL0123456789abcdef")
+    assert "That is a lot" not in (anydl.base / "anydl_message.txt").read_text()

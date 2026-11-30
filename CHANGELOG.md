@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.6
+
+Built on 3.0, which is the stable version; 3.1 to 3.5 were withdrawn.
+
+**Changed**
+
+- Playlists, channels and profiles have no limit any more. Over 100
+  videos, the question says that it is a lot, that it can take very long
+  and use a lot of storage, and suggests choosing a number.
+
 ## 3.0
 
 The first release with a full redesign: a menu with icons, media tools, an

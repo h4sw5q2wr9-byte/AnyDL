@@ -56,7 +56,7 @@ import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
 
-VERSION = "3.0"
+VERSION = "3.6"
 
 BASE = os.environ.get("ANYDL_DIR") or os.environ.get("SHORTCUTS") or os.getcwd()
 TMP = os.path.join(BASE, "anydl_tmp")
@@ -86,7 +86,7 @@ UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.
       "(KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1")
 UPDATE_EVERY = 7 * 24 * 3600
 MAX_ITEMS = 25          # cap for galleries and items found on a page
-PLAYLIST_LIMIT = 100    # most videos one playlist download takes
+PLAYLIST_WARN = 100     # playlists longer than this get a warning; there is no limit
 MENU_LIMIT = 60
 MODES = ("video", "audio", "gallery", "file")
 
@@ -1440,21 +1440,19 @@ def is_playlist_link(url):
 
 
 def playlist_info(url):
-    """(title, number of items up to PLAYLIST_LIMIT + 1) of a playlist link."""
-    import itertools
+    """(title, number of items) of a playlist link."""
     yt_dlp = ensure("yt_dlp", "yt-dlp", extras=("yt-dlp-ejs", "yt-dlp-apple-webkit-jsi"))
     if yt_dlp is None:
         raise Failed("Playlists need yt-dlp to load in Python.")
-    opts = {"extract_flat": "in_playlist", "quiet": True, "no_warnings": True,
-            "playlistend": PLAYLIST_LIMIT + 1}
+    opts = {"extract_flat": "in_playlist", "quiet": True, "no_warnings": True}
     if cookie_file():
         opts["cookiefile"] = COOKIES_FILE
     try:
         stop_solver_navigation()
+        say("Counting the playlist…")
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=False, process=False)
-            entries = info.get("entries") or []
-            count = len(list(itertools.islice(entries, PLAYLIST_LIMIT + 1)))
+            count = len(list(info.get("entries") or []))
     except Exception as e:
         raise Failed(clean_error(e))
     title = info.get("title") or info.get("uploader") or info.get("id") or "Playlist"
@@ -1466,15 +1464,13 @@ def ask_playlist_count(mode, url, options):
     if not count:
         raise Failed("This playlist is empty, or private.")
     what = "videos" if mode == "video" else "tracks"
-    most = min(count, PLAYLIST_LIMIT)
+    most = count
     if count == 1:
         choices = ["Download the 1 %s" % what[:-1]]
-    elif count <= PLAYLIST_LIMIT:
-        choices = ["All %d %s" % (count, what)]
     else:
-        choices = ["First %d %s" % (PLAYLIST_LIMIT, what)]
-    if most > 1:
-        choices.append("Choose a number")
+        choices = ["All %d %s" % (count, what)]
+        if count > 1:
+            choices.append("Choose a number")
     with open(PLAYLIST_FILE, "w", encoding="utf-8") as f:
         json.dump({"url": url, "mode": mode, "title": title, "options": dict(options),
                    "most": most}, f)
@@ -1482,10 +1478,13 @@ def ask_playlist_count(mode, url, options):
         f.write("\n".join(choices))
     with open(NUMBER_FILE, "w", encoding="utf-8") as f:
         f.write("How many %s? (1 to %d)" % (what, most))
-    more = "more than %d" % PLAYLIST_LIMIT if count > PLAYLIST_LIMIT else str(count)
+    message = "%s has %d %s. How many do you want?" % (
+        nice_title(title) or "This playlist", count, what if count != 1 else what[:-1])
+    if count > PLAYLIST_WARN:
+        message += ("\n\nThat is a lot. It can take a very long time and use a lot of storage, "
+                    "and it stops if your iPhone runs out of space. Choose a number to download fewer.")
     with open(MESSAGE_FILE, "w", encoding="utf-8") as f:
-        f.write("%s has %s %s. How many do you want?" % (nice_title(title) or "This playlist", more,
-                                                          what if count != 1 else what[:-1]))
+        f.write(message)
     raise NeedPlaylistCount()
 
 
@@ -1499,8 +1498,8 @@ def run_playlist(lines):
     m = re.search(r"(\d+)", " ".join(lines))
     if not m:
         raise Failed("Nothing was selected.")
-    most = job.get("most") or PLAYLIST_LIMIT
-    amount = max(1, min(int(m.group(1)), most, PLAYLIST_LIMIT))
+    most = job.get("most") or int(m.group(1))
+    amount = max(1, min(int(m.group(1)), most))
     title = nice_title(job.get("title") or "") or "Playlist"
     say("%d from %s" % (amount, title))
     files = try_ytdlp(job["url"], new_folder("playlist"), audio=(job.get("mode") == "audio"),
