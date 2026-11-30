@@ -723,6 +723,7 @@ def test_a_playlist_is_gone_through_once(anydl, monkeypatch, tmp_path):
         return {}
 
     monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info", extract)
+    monkeypatch.setattr(anydl, "have_ffmpeg", lambda: True)        # same with or without it here
     with pytest.raises(anydl.Failed):
         anydl.try_ytdlp("https://www.youtube.com/playlist?list=PL0123456789abcdef", str(tmp_path),
                         playlist=3, archive=str(tmp_path / ".anydl-done.txt"))
