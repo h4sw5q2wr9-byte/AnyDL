@@ -56,7 +56,7 @@ import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
 
-VERSION = "3.10"
+VERSION = "3.11"
 
 BASE = os.environ.get("ANYDL_DIR") or os.environ.get("SHORTCUTS") or os.getcwd()
 TMP = os.path.join(BASE, "anydl_tmp")
@@ -602,16 +602,27 @@ def delete_files(paths):
             count += 1
         except OSError:
             pass
+    # A playlist folder with nothing left but hidden files (the list of
+    # finished videos that Continue download uses) is empty too.
     playlists = os.path.join(VISIBLE_DIR, PLAYLISTS_FOLDER)
     if os.path.isdir(playlists):
         for name in os.listdir(playlists):
             folder = os.path.join(playlists, name)
-            if os.path.isdir(folder) and not os.listdir(folder):
-                try:
-                    os.rmdir(folder)
-                except OSError:
-                    pass
+            if os.path.isdir(folder) and all(n.startswith(".") for n in os.listdir(folder)):
+                shutil.rmtree(folder, ignore_errors=True)
+                forget_resume_of(folder)
     return count, size
+
+
+def forget_resume_of(folder):
+    """Forget a stopped playlist download whose folder was deleted."""
+    try:
+        with open(RESUME_FILE, encoding="utf-8") as f:
+            job = json.load(f)
+    except (OSError, ValueError):
+        return
+    if os.path.normpath(job.get("folder", "")) == os.path.normpath(folder):
+        forget_resume()
 
 
 def prune_library():

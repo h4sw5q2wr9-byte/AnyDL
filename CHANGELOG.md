@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.11
+
+**Fixed**
+
+- Clear downloads left playlist folders behind, empty. They hold a hidden
+  list of finished videos for Continue download, so they never looked
+  empty. Such folders are now removed, and a Continue download for a
+  deleted playlist is forgotten.
+
 ## 3.10
 
 **Fixed**

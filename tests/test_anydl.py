@@ -354,8 +354,8 @@ class FakeResponse:
         return False
 
 
-@pytest.mark.parametrize("latest,offered", [("v9.9", "9.9"), ("v3.11", "3.11"), ("v4.0", "4.0"),
-                                            ("v3.10", None), ("v3.9", None), ("v2.7", None)])
+@pytest.mark.parametrize("latest,offered", [("v9.9", "9.9"), ("v3.12", "3.12"), ("v4.0", "4.0"),
+                                            ("v3.11", None), ("v3.9", None), ("v2.7", None)])
 def test_update_check(anydl, monkeypatch, latest, offered):
     monkeypatch.setattr(anydl.urllib.request, "urlopen",
                         lambda *a, **k: FakeResponse(json.dumps({"tag_name": latest}).encode()))
@@ -741,3 +741,30 @@ def test_clear_needs_an_explicit_choice(anydl, choice):
     anydl.clear_library(choice)
     assert (videos / "keep.mp4").exists()
     assert (anydl.base / "anydl_message.txt").read_text() == "Nothing was deleted."
+
+
+def test_clear_removes_playlist_folders_and_their_continue(anydl, monkeypatch):
+    start_playlist(anydl, monkeypatch, count=3)
+    download, calls = fake_playlist(anydl, per_call=1, only_first_player=True)
+    monkeypatch.setattr(anydl, "try_ytdlp", download)
+    assert run_job(anydl, "playlist", "3") == "SAVED"           # 1 of 3: can be continued
+    folder = anydl.library / "Playlists" / "Big list"
+    assert (folder / ".anydl-done.txt").exists() or any(folder.iterdir())
+    (folder / ".anydl-done.txt").write_text("youtube id0\n")
+    assert (anydl.base / "anydl_resume.txt").exists()
+    assert run_job(anydl, "clear", "all") == "CLEARED"
+    assert not folder.exists()                                   # the folder is gone too
+    assert not (anydl.base / "anydl_resume.txt").exists()        # nothing left to continue
+
+
+def test_clearing_old_keeps_folders_with_new_videos(anydl):
+    folder = anydl.library / "Playlists" / "Mixed"
+    folder.mkdir(parents=True)
+    old, new = folder / "old.mp4", folder / "new.mp4"
+    old.write_bytes(b"x")
+    new.write_bytes(b"x")
+    (folder / ".anydl-done.txt").write_text("youtube a\n")
+    week_ago = time.time() - 8 * 86400
+    os.utime(old, (week_ago, week_ago))
+    anydl.clear_library("old")
+    assert not old.exists() and new.exists() and folder.exists()
