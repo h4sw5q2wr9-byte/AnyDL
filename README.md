@@ -76,10 +76,11 @@ With a link, AnyDL shows **Video, Audio, Images, File** and **More** (media
 tools, your downloads, settings). Without one, it shows **Download a link,
 Media tools, My downloads** and **Settings**. Every submenu has **Back**.
 
-Choose what to download. a-Shell opens, downloads, and shows the result in
-Quick Look right there; use the share button to save it to Photos, Files, or
-anywhere else. To skip the preview, set **After download** to
-**Save to Photos** or **Keep in Files**.
+Choose what to download. a-Shell opens, downloads, and saves it in
+**Files › On My iPhone › a-Shell › AnyDL** (Videos, Audio, Photos, Files),
+then opens that folder. To see each download right away instead, set
+**After download** to **Preview** (Quick Look, with a share button) or
+**Save to Photos**.
 
 When one download produces several files, such as a gallery, AnyDL switches
 back to Shortcuts and previews them there, so you can swipe through them. If
@@ -117,9 +118,11 @@ only shows what the tool can use, so a photo never ends up in a video tool.
 | Photo tools | **Compress** (1280 px, 2048 px or full size, as JPEG or HEIF; never enlarges), **Resize**, **Convert** (JPEG, PNG, HEIF), **Remove background**, **Remove location & info**, **Rotate or flip** |
 | Audio tools | **Trim**, **Convert** (M4A, AIFF), **Change speed**. Works on audio files, or on the sound of a video from Photos |
 
-Slow steps show a notification while they work. Each result shows the size
-before and after, and can be previewed, saved to Photos or Files, shared, or
-edited further with another tool (**Edit more**).
+Slow steps show a notification while they work. Each result is saved by
+itself in **Files › iCloud Drive › Shortcuts › AnyDL › Edited** (turn this off
+in Settings › Storage › Save edits), shows the size before and after, and can
+be previewed, saved to Photos or Files, shared, or edited further with another
+tool (**Edit more**).
 
 Compressing a video keeps the same quality setting iOS always uses, so the
 savings come from a lower resolution or from HEVC. Re-encoding a 1080p video
@@ -136,8 +139,9 @@ Settings is split into short menus. Each row shows its current value.
 | | Video format | Most compatible (default; H.264, plays everywhere), Highest quality (also VP9 and AV1) |
 | | Audio format | Original (default), MP3 with cover image |
 | | Subtitles | Off (default), or one of 15 languages, built into the video |
-| After download | | Preview (default), Save to Photos, Keep in Files |
+| After download | | Keep in Files (default), Preview, Save to Photos |
 | Storage | Keep downloads | Forever (default), 1 month, 1 week, 1 day |
+| | Save edits | Save (default): Media tools results go to Files › Shortcuts › AnyDL › Edited; or Don't save |
 | | Clear downloads | Delete everything, or downloads older than a week |
 | | Open AnyDL folder | |
 | YouTube sign-in | | See [YouTube says I'm a bot](#youtube-says-im-a-bot) |
@@ -219,8 +223,10 @@ files.
 
 Sometimes YouTube answers "Sign in to confirm you're not a bot". It decides
 this mostly from the network you are on, so it is not about you. AnyDL
-already tries three other kinds of YouTube player when this happens, and
-updates its download tools to the newest version. If it still fails:
+already sends back the cookies YouTube set in a-Shell's own web view (so it
+looks like the same visitor again, as SW-DLT does), tries three other kinds of
+YouTube player when this happens, and updates its download tools to the newest
+version. If it still fails:
 
 1. **Wait a few minutes** and try again.
 2. **Switch networks**: from Wi-Fi to mobile data or the other way round.
@@ -255,7 +261,9 @@ account. It contacts:
   over a post's media; it receives that post's id.
 
 If you add a `cookies.txt` for YouTube sign-in, it is only read by yt-dlp on
-your iPhone and sent to the sites it belongs to, like a browser would.
+your iPhone and sent to the sites it belongs to, like a browser would. The
+same goes for the cookies sites set in a-Shell's own web view (not Safari's),
+which yt-dlp sends back when there is no cookies.txt.
 
 ## Build from source
 

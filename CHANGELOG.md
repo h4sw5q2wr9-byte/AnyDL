@@ -1,5 +1,30 @@
 # Changelog
 
+## 3.12
+
+**Changed**
+
+- **Saved by default**: downloads are saved in Files › a-Shell › AnyDL and
+  that folder opens, instead of a preview. Settings › After download still
+  offers Preview and Save to Photos.
+- **Media tools results are saved by themselves** in Files › iCloud Drive ›
+  Shortcuts › AnyDL › Edited, so a conversion or compression is never lost
+  when the menu is closed. Settings › Storage › Save edits turns this off.
+
+**Improved**
+
+- YouTube: AnyDL sends back the cookies YouTube set in a-Shell's own web
+  view, so it looks like the same visitor again, which YouTube's bot check
+  questions less often (an idea from SW-DLT). A cookies.txt still comes
+  first. Only a-Shell's cookies are read, never Safari's.
+
+**Fixed**
+
+- A video page with an embedded player (such as Vimeo) could "download" the
+  player's web page and report success. Embedded players now go through
+  yt-dlp, and a web page never counts as a video, audio or image.
+- "Only works when logged-in" now gets the plain explanation too.
+
 ## 3.11
 
 **Fixed**

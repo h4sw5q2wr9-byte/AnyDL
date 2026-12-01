@@ -56,7 +56,7 @@ import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
 
-VERSION = "3.11"
+VERSION = "3.12"
 
 BASE = os.environ.get("ANYDL_DIR") or os.environ.get("SHORTCUTS") or os.getcwd()
 TMP = os.path.join(BASE, "anydl_tmp")
@@ -98,8 +98,8 @@ MODES = ("video", "audio", "gallery", "file")
 # Settings, as the shortcut saves them (human-readable values; see the
 # Settings part of AnyDL.cherri.in for the choices).
 DEFAULT_OPTIONS = {"quality": "Best", "fps": "Any", "codec": "Most compatible",
-                   "audio": "Original", "subtitles": "Off", "after": "Preview",
-                   "keep": "Forever", "updates": "On"}
+                   "audio": "Original", "subtitles": "Off", "after": "Keep in Files",
+                   "keep": "Forever", "updates": "On", "edits": "Save"}
 OPTIONS = dict(DEFAULT_OPTIONS)     # this run's settings, set by main()
 JOB = {}                            # this run's link and mode, for the history
 
@@ -1171,7 +1171,7 @@ def clean_error(text):
     text = re.split(r"\s+(?:This helps protect our community\.\s*)?Use --cookies|\s+See https://github\.com/yt-dlp", text)[0]
     text = re.sub(r"^\[[\w:.-]+\]\s*(?:[\w.-]+:\s+)?", "", text.strip())   # "[twitter] 123: "
     text = text.strip()
-    if (re.search(r"NSFW|authenticat|log ?in|sign in|cookies|age.restricted|private", text, re.I)
+    if (re.search(r"NSFW|authenticat|log(?:ged)?[ -]?in|sign in|cookies|age.restricted|private", text, re.I)
             and not BOT_CHECK.search(text)):
         text += " (This post needs a logged-in account, and AnyDL has no login.)"
     return text
@@ -1294,6 +1294,34 @@ def cookie_file():
     return None
 
 
+_browser_cookies = None
+SAFARI_COOKIES = os.path.join("~", "Library", "Cookies", "Cookies.binarycookies")
+
+
+def browser_cookies():
+    """Whether yt-dlp can use a-Shell's own browser cookies.
+
+    YouTube sets cookies in a-Shell's web view while the challenge solver
+    runs. Sending them back makes later requests look like the same visitor
+    again instead of a new one each time, which YouTube checks less often
+    (SW-DLT does the same). Only inside a-Shell, never a Mac's Safari, and
+    only when they can be read."""
+    global _browser_cookies
+    if _browser_cookies is None:
+        _browser_cookies = False
+        if (os.environ.get("SHORTCUTS") and sys.platform in ("ios", "darwin")
+                and os.path.isfile(os.path.expanduser(SAFARI_COOKIES))):
+            try:
+                import yt_dlp
+                with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "logger": QuietLog(),
+                                       "cookiesfrombrowser": ("safari",)}) as ydl:
+                    ydl.cookiejar
+                _browser_cookies = True
+            except Exception:
+                pass
+    return _browser_cookies
+
+
 def refresh_ytdlp_after_bot_check():
     """YouTube's bot checks change often and yt-dlp's fixes reach its newest
     (pre-release) builds first, so update to those, at most every 6 hours."""
@@ -1376,6 +1404,8 @@ def try_ytdlp(url, folder, audio=False, referer=None, options=None, playlist=0,
                 args += ["--referer", referer]
             if cookies:
                 args += ["--cookies", cookies]
+            elif browser_cookies():
+                args += ["--cookies-from-browser", "safari"]
             if clients:
                 args += ["--extractor-args", "youtube:player_client=%s" % ",".join(clients)]
             if archive:
@@ -1423,6 +1453,8 @@ def try_ytdlp(url, folder, audio=False, referer=None, options=None, playlist=0,
                 opts["http_headers"] = {"Referer": referer}
             if cookies:
                 opts["cookiefile"] = cookies
+            elif browser_cookies():
+                opts["cookiesfrombrowser"] = ("safari",)
             if clients:
                 opts["extractor_args"] = {"youtube": {"player_client": clients}}
             if archive:
@@ -1539,6 +1571,8 @@ def playlist_info(url):
     opts = {"extract_flat": "in_playlist", "quiet": True, "no_warnings": True}
     if cookie_file():
         opts["cookiefile"] = COOKIES_FILE
+    elif browser_cookies():
+        opts["cookiesfrombrowser"] = ("safari",)
     try:
         stop_solver_navigation()
         say("Counting the playlist…")
@@ -1972,10 +2006,18 @@ def download_items(items, page_url):
     for kind, link in items:
         folder = new_folder("item")
         try:
-            if kind == "stream":
-                files.extend(try_ytdlp(link, folder, referer=page_url))
+            media_file = ext_of(link) in VIDEO_EXT | AUDIO_EXT
+            if kind == "stream" or (kind in ("video", "audio") and not media_file):
+                # A stream, or a video link that is not a file, such as an
+                # embedded player (player.vimeo.com/video/...): yt-dlp,
+                # with the page as referrer, as a browser would send.
+                files.extend(try_ytdlp(link, folder, audio=(kind == "audio"), referer=page_url))
             else:
-                files.append(direct_download(link, folder, referer=page_url))
+                path = direct_download(link, folder, referer=page_url)
+                if kind != "file" and ext_of(path) in ("html", "htm"):
+                    os.remove(path)
+                    raise Failed("That link is a web page, not a %s." % kind)
+                files.append(path)
         except Exception as e:
             errors.append(clean_error(e))
             say("  skipped: %s" % e)

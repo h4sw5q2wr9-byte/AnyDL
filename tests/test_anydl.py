@@ -28,7 +28,7 @@ def test_job_mode_link_and_settings(anydl):
     assert args == ["https://example.com/x?a=1&b=2"]
     assert options["quality"] == "480p"          # the last value wins
     assert options["audio"] == "MP3"
-    assert options["after"] == "Preview"         # defaults fill the rest
+    assert options["after"] == "Keep in Files"   # defaults fill the rest
 
 
 @pytest.mark.parametrize("mode", ["pick", "playlist", "again", "clear"])
@@ -354,8 +354,8 @@ class FakeResponse:
         return False
 
 
-@pytest.mark.parametrize("latest,offered", [("v9.9", "9.9"), ("v3.12", "3.12"), ("v4.0", "4.0"),
-                                            ("v3.11", None), ("v3.9", None), ("v2.7", None)])
+@pytest.mark.parametrize("latest,offered", [("v9.9", "9.9"), ("v3.13", "3.13"), ("v4.0", "4.0"),
+                                            ("v3.12", None), ("v3.9", None), ("v2.7", None)])
 def test_update_check(anydl, monkeypatch, latest, offered):
     monkeypatch.setattr(anydl.urllib.request, "urlopen",
                         lambda *a, **k: FakeResponse(json.dumps({"tag_name": latest}).encode()))
@@ -376,7 +376,7 @@ def test_update_check_off(anydl, monkeypatch):
 # ---------------------------------------------------------------- whole runs
 
 def test_direct_file_opens_in_the_preview(anydl, site):
-    assert run_job(anydl, "video", site + "/clip.mp4") == "VIEW"
+    assert run_job(anydl, "video", site + "/clip.mp4", "after=Preview") == "VIEW"
     assert (anydl.library / "Videos" / "clip.mp4").stat().st_size == 300_000
     assert anydl.commands[-1].startswith('view "') and anydl.commands[-1].endswith('Videos/clip.mp4"')
     assert "open shortcuts" not in " ".join(anydl.commands)
@@ -402,25 +402,25 @@ def test_keep_in_files_opens_the_folder(anydl, site):
 
 
 def test_page_with_several_files_then_pick(anydl, site):
-    assert run_job(anydl, "file", site + "/files.html") == "PICK"
+    assert run_job(anydl, "file", site + "/files.html", "after=Preview") == "PICK"
     choices = (anydl.base / "anydl_choices.txt").read_text().split("\n")
     assert choices == ["1. doc.pdf  (file)", "2. notes.zip  (file)"]
-    assert run_job(anydl, "pick", *choices) == "OK"
+    assert run_job(anydl, "pick", *choices, "after=Preview") == "OK"
     assert (anydl.base / "anydl_files.txt").read_text().split("\n") == ["doc.pdf", "notes.zip"]
     assert (anydl.library / "Files" / "doc.pdf").exists()
     assert (anydl.base / "anydl_history.txt").read_text().startswith("1. doc and 1 more · File")
 
 
 def test_page_with_one_file(anydl, site):
-    assert run_job(anydl, "file", site + "/one.html") == "VIEW"
+    assert run_job(anydl, "file", site + "/one.html", "after=Preview") == "VIEW"
     assert (anydl.library / "Files" / "doc.pdf").exists()
 
 
 def test_gallery_from_a_page(anydl, site, monkeypatch):
     monkeypatch.setattr(anydl, "try_gallerydl", lambda url, folder: (_ for _ in ()).throw(
         anydl.Failed("gallery-dl does not know this site.")))
-    assert run_job(anydl, "gallery", site + "/pics.html") == "PICK"
-    assert run_job(anydl, "pick", "1. pic.jpg  (image)", "2. pic2.jpg  (image)") == "OK"
+    assert run_job(anydl, "gallery", site + "/pics.html", "after=Preview") == "PICK"
+    assert run_job(anydl, "pick", "1. pic.jpg  (image)", "2. pic2.jpg  (image)", "after=Preview") == "OK"
     history = (anydl.base / "anydl_history.txt").read_text()
     assert "· Gallery ·" in history                            # remembers the mode
 
@@ -433,8 +433,8 @@ def test_failures_have_plain_messages(anydl, site):
 
 
 def test_again_and_clear(anydl, site):
-    run_job(anydl, "video", site + "/clip.mp4")
-    assert run_job(anydl, "again", "1") == "VIEW"
+    run_job(anydl, "video", site + "/clip.mp4", "after=Preview")
+    assert run_job(anydl, "again", "1", "after=Preview") == "VIEW"
     assert (anydl.library / "Videos" / "clip (2).mp4").exists()
     assert run_job(anydl, "again", "99").startswith("That download is no longer")
     assert run_job(anydl, "clear", "all") == "CLEARED"
@@ -768,3 +768,75 @@ def test_clearing_old_keeps_folders_with_new_videos(anydl):
     os.utime(old, (week_ago, week_ago))
     anydl.clear_library("old")
     assert not old.exists() and new.exists() and folder.exists()
+
+
+# ---------------------------------------------------------------- a-Shell's browser cookies
+
+def test_browser_cookies_only_inside_a_shell(anydl, monkeypatch):
+    monkeypatch.delenv("SHORTCUTS", raising=False)
+    anydl._browser_cookies = None
+    assert anydl.browser_cookies() is False                    # e.g. a Mac: never its Safari
+
+
+@needs_ytdlp
+def test_browser_cookies_used_when_readable(anydl, monkeypatch, tmp_path):
+    monkeypatch.setenv("SHORTCUTS", str(tmp_path))
+    monkeypatch.setattr(anydl.sys, "platform", "ios")
+    jar = tmp_path / "home" / "Library" / "Cookies"
+    jar.mkdir(parents=True)
+    (jar / "Cookies.binarycookies").write_bytes(b"not a real cookie file")
+    monkeypatch.setattr(anydl.os.path, "expanduser", lambda p: str(tmp_path / "home" / p.lstrip("~/")))
+    anydl._browser_cookies = None
+    assert anydl.browser_cookies() is False                    # unreadable: not used, no crash
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "cookiejar", property(lambda self: object()))
+    anydl._browser_cookies = None
+    assert anydl.browser_cookies() is True
+
+
+@needs_ytdlp
+def test_signed_in_cookies_win(anydl, monkeypatch, tmp_path):
+    seen = {}
+
+    def extract(self, url, *a, **k):
+        seen.update(cookiefile=self.params.get("cookiefile"), browser=self.params.get("cookiesfrombrowser"))
+        folder = os.path.dirname(self.params["outtmpl"]["default"])
+        open(os.path.join(folder, "Ch ~~ V ~~ Youtube ~~ a.mp4"), "wb").write(b"x")
+        return {}
+
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info", extract)
+    monkeypatch.setattr(anydl, "browser_cookies", lambda: True)
+    anydl.try_ytdlp("https://www.youtube.com/watch?v=a", str(tmp_path / "work"))
+    assert seen == {"cookiefile": None, "browser": ("safari",)}
+    os.makedirs(os.path.dirname(anydl.COOKIES_FILE), exist_ok=True)
+    with open(anydl.COOKIES_FILE, "w") as f:
+        f.write("# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tx\n")
+    anydl.try_ytdlp("https://www.youtube.com/watch?v=a", str(tmp_path / "work"))
+    assert seen == {"cookiefile": anydl.COOKIES_FILE, "browser": None}
+
+
+def test_downloads_are_kept_in_files_by_default(anydl, site):
+    assert run_job(anydl, "video", site + "/clip.mp4") == "FILES"
+    assert (anydl.library / "Videos" / "clip.mp4").exists()
+    assert anydl.commands[-1].startswith("open shareddocuments://")
+    assert anydl.commands[-1].endswith("/Videos")
+
+
+def test_an_embedded_player_is_not_saved_as_a_web_page(anydl, site, monkeypatch):
+    calls = []
+
+    def ytdlp(url, folder, audio=False, referer=None, **kw):
+        calls.append((url, referer))
+        raise anydl.Failed("This video is copy-protected")
+
+    monkeypatch.setattr(anydl, "try_ytdlp", ytdlp)
+    with pytest.raises(anydl.Failed):
+        anydl.download_items([("video", site + "/player/video/123")], site + "/page")
+    assert calls == [(site + "/player/video/123", site + "/page")]    # yt-dlp, with the page as referrer
+    with pytest.raises(anydl.Failed) as failure:
+        anydl.download_items([("image", site + "/one.html")], site + "/page")
+    assert "web page" in str(failure.value)
+    assert not list(anydl.base.rglob("one.html"))                     # nothing kept
+
+
+def test_logged_in_wording(anydl):
+    assert "AnyDL has no login" in anydl.clean_error("ERROR: [vimeo] 1: The web client only works when logged-in.")

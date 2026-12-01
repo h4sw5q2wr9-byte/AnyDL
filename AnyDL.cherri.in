@@ -193,7 +193,7 @@ if @welcomed !contains "Welcome" {
    first match is the saved value when there is one. */
 const settingsFile = aShellGet("anydl_settings.txt", false, true)
 @settings = "{settingsFile}"
-@withDefaults = "{@settings}\nquality=Best\nfps=Any\ncodec=Most compatible\naudio=Original\nsubtitles=Off\nafter=Preview\nkeep=Forever\nupdates=On"
+@withDefaults = "{@settings}\nquality=Best\nfps=Any\ncodec=Most compatible\naudio=Original\nsubtitles=Off\nafter=Keep in Files\nkeep=Forever\nupdates=On\nedits=Save"
 const qualityFound = matchText('quality=[^\n]*', "{@withDefaults}")
 const qualityLine = getFirstItem(qualityFound)
 @quality = replaceText("quality=", "", "{qualityLine}")
@@ -218,6 +218,9 @@ const keepLine = getFirstItem(keepFound)
 const updatesFound = matchText('updates=[^\n]*', "{@withDefaults}")
 const updatesLine = getFirstItem(updatesFound)
 @updates = replaceText("updates=", "", "{updatesLine}")
+const editsFound = matchText('edits=[^\n]*', "{@withDefaults}")
+const editsLine = getFirstItem(editsFound)
+@edits = replaceText("edits=", "", "{editsLine}")
 
 /* A newer version found by the downloader's daily check, offered once. */
 const updateFile = aShellGet("anydl_update.txt", false, true)
@@ -770,8 +773,15 @@ repeat round for 60 {
     if @result {
         const sizeAfterDetail = fileDetailOf(@result, "File Size")
         @sizeAfter = "{sizeAfterDetail}"
+        /* Saved by itself (Settings › Storage › Save edits), so nothing is
+           lost when the menu is closed. */
+        @savedWhere = ""
+        if @edits == "Save" {
+            saveFile("AnyDL/Edited/", @result, false)
+            @savedWhere = " · saved in Files › Shortcuts › AnyDL › Edited"
+        }
         if @resultKind == "audio" {
-            menu "Done · {@sizeBefore} → {@sizeAfter}" {
+            menu "Done · {@sizeBefore} → {@sizeAfter}{@savedWhere}" {
                 item "Preview":
                     quicklook(@result)
                 item "Save to Files":
@@ -784,7 +794,7 @@ repeat round for 60 {
                     @view = "tools-audio"
             }
         } else {
-            menu "Done · {@sizeBefore} → {@sizeAfter}" {
+            menu "Done · {@sizeBefore} → {@sizeAfter}{@savedWhere}" {
                 item "Preview":
                     quicklook(@result)
                 item "Save to Photos":
@@ -936,8 +946,8 @@ repeat round for 60 {
             @view = "storage"
         }
         if @setting == "After download" {
-            @afterModes = list("Preview", "Save to Photos", "Keep in Files")
-            @after = chooseFromList(@afterModes, "After download. Save to Photos works for photos and videos up to 50 MB; bigger ones open in a preview. Everything is also kept in Files.")
+            @afterModes = list("Keep in Files", "Preview", "Save to Photos")
+            @after = chooseFromList(@afterModes, "After download. Everything is always saved in Files › a-Shell › AnyDL; Keep in Files just opens that folder. Preview shows it first. Save to Photos also adds photos and videos up to 50 MB to Photos; bigger ones open in a preview.")
             @settingsChanged = true
         }
         if @setting == "YouTube sign-in" {
@@ -1046,6 +1056,7 @@ repeat round for 60 {
     if @view == "storage" {
         @storageItems: array
         @storageItems += "@@CARD(Keep downloads|{@keep}|keep)@@"
+        @storageItems += "@@CARD(Save edits|{@edits} · Media tools results to Files|after)@@"
         @storageItems += "@@CARD(Clear downloads|{@librarySummary}|clear)@@"
         @storageItems += "@@CARD(Open AnyDL folder|In Files › a-Shell › AnyDL|folders)@@"
         @storageItems += "@@CARD(Back|To Settings|back)@@"
@@ -1056,6 +1067,11 @@ repeat round for 60 {
         @setting = "{storageChoice}"
         if @setting == "Back" {
             @view = "settings"
+        }
+        if @setting == "Save edits" {
+            @editModes = list("Save", "Don't save")
+            @edits = chooseFromList(@editModes, "Media tools results (compressed videos, converted audio, edited photos) are saved by themselves in Files › iCloud Drive › Shortcuts › AnyDL › Edited.")
+            @settingsChanged = true
         }
         if @setting == "Keep downloads" {
             @keepModes = list("Forever", "1 month", "1 week", "1 day")
@@ -1093,7 +1109,7 @@ repeat round for 60 {
 
     /* Save settings only when one changed. */
     if @settingsChanged == true {
-        @settings = "quality={@quality}\nfps={@fps}\ncodec={@codec}\naudio={@audio}\nsubtitles={@subtitles}\nafter={@after}\nkeep={@keep}\nupdates={@updates}"
+        @settings = "quality={@quality}\nfps={@fps}\ncodec={@codec}\naudio={@audio}\nsubtitles={@subtitles}\nafter={@after}\nkeep={@keep}\nupdates={@updates}\nedits={@edits}"
         const newSettingsFile = setName(@settings, "anydl_settings.txt", true)
         aShellPut(newSettingsFile, true)
     }
