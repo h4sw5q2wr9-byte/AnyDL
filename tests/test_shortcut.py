@@ -191,3 +191,15 @@ def test_menu_rows_are_merged_without_losing_any():
     assert titles_out == titles_in                       # every row, same order
     lines = len(re.findall(r'\+= "BEGIN:VCARD', built))
     assert lines < len(cards) / 3                         # far fewer actions
+
+
+def test_allow_everything_covers_each_kind_of_question():
+    step = blocks()["permissions"]
+    for action in ('aShellRun("echo AnyDL", "close", false)', "aShellPut(allowFile, true)",
+                   "aShellGet(", "downloadURL(", "showNotification(", "getLatestPhotos(",
+                   "aShellPut(allowPhotoCopy, true)"):
+        assert action in step, action
+    for switch in ("Allow Sharing Large Amounts of Data", "Allow Deleting Without Confirmation",
+                   "Paste from Other Apps"):
+        assert switch in step, switch
+    assert "rm -f $SHORTCUTS/anydl_permission" in step               # test copies are removed

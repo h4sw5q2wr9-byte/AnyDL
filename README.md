@@ -220,6 +220,22 @@ files.
 | The AnyDL folder takes too much space | Settings › Clear downloads, or set Keep downloads to a shorter time. |
 | A compressed video is not smaller | It was already small or already compressed. Try a smaller size, or HEVC. |
 
+### Never be asked again
+
+Shortcuts asks before AnyDL uses something for the first time. Settings ›
+Help & setup › **Allow everything once** goes through all of them together;
+tap **Always Allow** on each. A few questions come from iOS itself and can
+only be switched off in iOS Settings › Apps › Shortcuts (on older iOS:
+Settings › Shortcuts):
+
+| Switch | Set to | Why |
+| --- | --- | --- |
+| Advanced › Allow Sharing Large Amounts of Data | On | Videos are large; without it iOS asks before most downloads and edits |
+| Advanced › Allow Deleting Without Confirmation | On | Reset AnyDL and cleaning up |
+| Paste from Other Apps | Allow | Running AnyDL with a copied link |
+
+Saving to Photos and opening Files each ask once, the first time.
+
 ### YouTube says I'm a bot
 
 Sometimes YouTube answers "Sign in to confirm you're not a bot". It decides

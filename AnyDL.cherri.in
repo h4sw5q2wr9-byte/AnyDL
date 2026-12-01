@@ -1003,7 +1003,7 @@ repeat round for 60 {
        about all of them now, together, instead of in the middle of a
        download. Nothing is changed: test files are deleted again. */
     if @view == "permissions" {
-        alert("iOS will now ask about each kind of access AnyDL uses, one after another: a-Shell, sending and getting files, the internet, notifications and Photos. Tap Always Allow (or Allow) every time, and AnyDL will not need to ask again.", "Allow everything")
+        alert("iOS will now ask about each kind of access AnyDL uses, one after another: a-Shell, sending and getting files, the internet, notifications, Photos, and sending a photo to a-Shell (a copy, deleted right after). Tap Always Allow (or Allow) every time.", "Allow everything")
         aShellRun("echo AnyDL", "close", false)
         const allowText = "AnyDL permission check"
         const allowFile = setName(allowText, "anydl_permission.txt", true)
@@ -1013,7 +1013,23 @@ repeat round for 60 {
         const allowWeb = downloadURL("https://api.github.com/repos/h4sw5q2wr9-byte/AnyDL/releases/latest")
         showNotification("Notifications are on.", "AnyDL", false)
         const allowPhotos = getLatestPhotos(1, false)
-        alert("All set. Saving to Photos and opening Files may each ask once more the first time; tap Always Allow there too.", "Allow everything")
+        /* iOS also asks before content moves from one app to another, such
+           as a photo or video from Photos to a-Shell (Media tools results
+           are saved that way). Send a copy of the latest photo there and
+           back once, then delete the copy. */
+        if allowPhotos {
+            const allowPhotoCopy = setName(allowPhotos, "anydl_permission_photo", false)
+            aShellPut(allowPhotoCopy, true)
+            aShellRun("rm -f $SHORTCUTS/anydl_permission_photo*", "close", false)
+        }
+        /* What no shortcut can allow by itself: switches in iOS Settings. */
+        menu "Almost done. Some questions come from iOS itself, and only three switches stop them. Open Settings › Apps › Shortcuts (older iOS: Settings › Shortcuts) and set:\n\n1. Advanced › Allow Sharing Large Amounts of Data: on. Videos are large, so without it iOS asks on most downloads and edits.\n2. Advanced › Allow Deleting Without Confirmation: on (for Reset and cleaning up).\n3. Paste from Other Apps: Allow (for copied links).\n\nSaving to Photos and opening Files ask once, the first time; tap Always Allow." {
+            item "Done":
+                nothing()
+            item "How do I find these?":
+                openURL("https://github.com/h4sw5q2wr9-byte/AnyDL#never-be-asked-again")
+                stop()
+        }
         @view = "home"
     }
 

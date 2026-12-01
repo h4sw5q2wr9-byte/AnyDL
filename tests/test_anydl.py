@@ -354,8 +354,8 @@ class FakeResponse:
         return False
 
 
-@pytest.mark.parametrize("latest,offered", [("v9.9", "9.9"), ("v3.15", "3.15"), ("v4.0", "4.0"),
-                                            ("v3.14", None), ("v3.9", None), ("v2.7", None)])
+@pytest.mark.parametrize("latest,offered", [("v9.9", "9.9"), ("v3.16", "3.16"), ("v4.0", "4.0"),
+                                            ("v3.15", None), ("v3.9", None), ("v2.7", None)])
 def test_update_check(anydl, monkeypatch, latest, offered):
     monkeypatch.setattr(anydl.urllib.request, "urlopen",
                         lambda *a, **k: FakeResponse(json.dumps({"tag_name": latest}).encode()))

@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.15
+
+**Improved**
+
+- **Allow everything once** also sends a photo to a-Shell (a copy, deleted
+  right after), because iOS asks separately before content moves from
+  Photos to another app, as when a Media tools result is saved.
+- It ends with the three iOS switches that stop the questions only iOS can
+  ask: Allow Sharing Large Amounts of Data (videos), Allow Deleting Without
+  Confirmation, and Paste from Other Apps. The README has a "Never be asked
+  again" section with the same list.
+
 ## 3.14
 
 **New**
