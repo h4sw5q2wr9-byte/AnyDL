@@ -56,7 +56,7 @@ import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
 
-VERSION = "3.13"
+VERSION = "3.14"
 
 BASE = os.environ.get("ANYDL_DIR") or os.environ.get("SHORTCUTS") or os.getcwd()
 TMP = os.path.join(BASE, "anydl_tmp")
@@ -161,6 +161,7 @@ BOT_CHECK = re.compile(r"confirm you.re not a bot|LOGIN_REQUIRED|page needs to b
 # the whole download.
 ONE_VIDEO_GONE = re.compile(r"private|unavailable|removed|deleted|terminated|members|copyright", re.I)
 PLAYLISTS_FOLDER = "Playlists"
+EDITED_FOLDER = "Edited"            # Media tools results, saved by the shortcut
 
 # Set once control has been handed back to Shortcuts or to the preview.
 _handed_off = False
@@ -565,7 +566,7 @@ def migrate_library():
     """Sort downloads from before 3.0, which sat loose in the AnyDL folder."""
     if not os.path.isdir(VISIBLE_DIR):
         return
-    keep = set(TYPE_FOLDERS.values()) | {PLAYLISTS_FOLDER}
+    keep = set(TYPE_FOLDERS.values()) | {PLAYLISTS_FOLDER, EDITED_FOLDER}
     for name in os.listdir(VISIBLE_DIR):
         path = os.path.join(VISIBLE_DIR, name)
         if name.startswith(".") or name in keep or name == "cookies.txt":
@@ -683,7 +684,7 @@ def write_library_summary():
     summary = ("%d file%s · %s" % (len(files), "" if len(files) == 1 else "s", human_size(size))
                if files else "No downloads yet")
     os.makedirs(VISIBLE_DIR, exist_ok=True)
-    for folder in list(TYPE_FOLDERS.values()) + [PLAYLISTS_FOLDER]:
+    for folder in list(TYPE_FOLDERS.values()) + [PLAYLISTS_FOLDER, EDITED_FOLDER]:
         os.makedirs(os.path.join(VISIBLE_DIR, folder), exist_ok=True)
     signed_in = "cookies.txt found" if os.path.exists(COOKIES_FILE) else "Not set up"
     with open(LIBRARY_FILE, "w", encoding="utf-8") as f:

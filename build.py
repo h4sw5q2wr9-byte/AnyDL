@@ -34,6 +34,30 @@ def script_zip_b64():
     return base64.b64encode(buf.getvalue()).decode()
 
 
+def merge_rows(text):
+    """Join consecutive `@menu += "@@CARD(...)@@"` lines into one.
+
+    Each line is two Shortcuts actions (a text and Add to Variable), so a
+    seven-row menu took fourteen before it showed; one text with all the
+    rows takes two. The rows stay separate lines in AnyDL.cherri.in."""
+    row = re.compile(r'^(\s*)@(\w+) \+= "(@@CARD\(.*\)@@)"\s*$')
+    out, group = [], None
+    for line in text.split("\n") + [""]:
+        m = row.match(line)
+        if group and m and (m.group(1), m.group(2)) == group[0]:
+            group[1].append(m.group(3))
+            continue
+        if group:
+            indent, name = group[0]
+            out.append('%s@%s += "%s"' % (indent, name, "\\n".join(group[1])))
+            group = None
+        if m:
+            group = [(m.group(1), m.group(2)), [m.group(3)]]
+        else:
+            out.append(line)
+    return "\n".join(out[:-1])
+
+
 def card(match):
     title, subtitle, icon = (part.strip() for part in match.groups())
     for text in (title, subtitle):
@@ -49,6 +73,7 @@ source = source.replace("__SCRIPT_ZIP_B64__", script_zip_b64())
 source = source.replace("__WELCOME_B64__", b64("welcome.html"))
 source = source.replace("__VERSION_NUM__", str(int(version.group(1)) * 1000 + int(version.group(2))))
 source = source.replace("__VERSION__", "%s.%s" % version.groups())
+source = merge_rows(source)
 source = re.sub(r"@@CARD\(([^|)]*)\|([^|)]*)\|([\w-]+)\)@@", card, source)
 code = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith("//"))
 leftover = re.findall(r"__[A-Z_]+__|@@CARD", code)

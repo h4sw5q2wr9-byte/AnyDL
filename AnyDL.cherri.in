@@ -30,6 +30,12 @@ action 'AsheKube.app.a-Shell.ExecuteCommandIntent' aShellRun(text command: 'comm
     "ShowWhenRun": false
 }
 
+// The same a-Shell action, for a command whose output comes back (in the
+// background: openWindow "close", as SW-DLT does).
+action 'AsheKube.app.a-Shell.ExecuteCommandIntent' aShellOutput(text command: 'command', text openWindow: 'openWindow', bool keepGoing: 'keepGoing'): text {
+    "ShowWhenRun": false
+}
+
 action 'AsheKube.app.a-Shell.PutFileIntent' aShellPut(variable file: 'file', bool overwrite: 'overwrite') {
     "ShowWhenRun": false
 }
@@ -169,11 +175,18 @@ if @input contains "anydl-return" {
    each run: its version, a newer AnyDL release, a playlist to continue,
    and facts about the AnyDL folder). The defaults follow the saved
    settings, so the first match is the saved value when there is one. */
-const settingsFile = aShellGet("anydl_settings.txt", false, true)
-@settings = "{settingsFile}"
-const stateFile = aShellGet("anydl_state.txt", false, true)
-@state = "{stateFile}"
-@withDefaults = "{@settings}\nquality=Best\nfps=Any\ncodec=Most compatible\naudio=Original\nsubtitles=Off\nafter=Keep in Files\nkeep=Forever\nupdates=On\nedits=Save\nupdateseen=none\nresumestop=none"
+/* One background command (a-Shell stays closed): it makes sure the AnyDL
+   folders exist, so they come back if something deleted them, and prints
+   the settings and the state together. If a-Shell cannot run it in the
+   background, the two files are read the usual way. */
+const startupOutput = aShellOutput("dash -c 'mkdir -p $HOME/Documents/AnyDL/Videos $HOME/Documents/AnyDL/Audio $HOME/Documents/AnyDL/Photos $HOME/Documents/AnyDL/Files $HOME/Documents/AnyDL/Playlists $HOME/Documents/AnyDL/Edited; cat $SHORTCUTS/anydl_settings.txt 2>/dev/null; echo; cat $SHORTCUTS/anydl_state.txt 2>/dev/null; echo; echo home=$HOME'", "close", false)
+@state = "{startupOutput}"
+if @state !contains "home=" {
+    const settingsFile = aShellGet("anydl_settings.txt", false, true)
+    const stateFile = aShellGet("anydl_state.txt", false, true)
+    @state = "{settingsFile}\n{stateFile}"
+}
+@withDefaults = "{@state}\nquality=Best\nfps=Any\ncodec=Most compatible\naudio=Original\nsubtitles=Off\nafter=Keep in Files\nkeep=Forever\nupdates=On\nedits=Save\nupdateseen=none\nresumestop=none"
 const qualityFound = matchText('quality=[^\n]*', "{@withDefaults}")
 const qualityLine = getFirstItem(qualityFound)
 @quality = replaceText("quality=", "", "{qualityLine}")
@@ -209,12 +222,13 @@ const resumeStopFound = matchText('resumestop=[^\n]*', "{@withDefaults}")
 const resumeStopLine = getFirstItem(resumeStopFound)
 @resumeStop = replaceText("resumestop=", "", "{resumeStopLine}")
 @settingsChanged = false
+@askPermissions = false
 
 /* ------------------------------------------------ First run: welcome. */
 /* The setup steps, once. Before 3.13 the "welcome shown" flag was a file in
    the Shortcuts folder in iCloud Drive, which could be slow to read; it is
    read once more to carry it over, then the flag lives in the settings. */
-if @settings !contains "welcomed=yes" {
+if @state !contains "welcomed=yes" {
     const oldWelcomeFlag = getFile("AnyDL/welcome.txt", nil, false)
     @oldWelcomed = "{oldWelcomeFlag}"
     if @oldWelcomed !contains "Welcome" {
@@ -224,7 +238,7 @@ if @settings !contains "welcomed=yes" {
         quicklook(welcomePage)
         menu "Ready to start?" {
             item "I have a-Shell, let's go":
-                nothing()
+                @askPermissions = true
             item "Get a-Shell from the App Store":
                 openURL("https://apps.apple.com/app/a-shell/id1473805438")
                 stop()
@@ -264,6 +278,8 @@ if @resume == @resumeStop {
     @resume = "stopped"
 }
 
+@settings = "quality={@quality}\nfps={@fps}\ncodec={@codec}\naudio={@audio}\nsubtitles={@subtitles}\nafter={@after}\nkeep={@keep}\nupdates={@updates}\nedits={@edits}\nupdateseen={@updateSeen}\nresumestop={@resumeStop}\nwelcomed=yes"
+
 /* Settings that changed above (welcome shown, update seen) are saved now,
    so they hold even when the menu is closed right away. */
 if @settingsChanged == true {
@@ -281,6 +297,9 @@ const found = getURLs("{ShortcutInput}")
 @shared
 @sharedKind = "none"
 @view = "home"
+if @askPermissions == true {
+    @view = "permissions"
+}
 @videoTypes = "mov mp4 m4v 3gp avi mkv webm hevc"
 @photoTypes = "heic heif jpg jpeg png gif webp tiff tif bmp dng avif"
 @audioTypes = "m4a mp3 wav aac aiff aif caf flac ogg opus"
@@ -817,8 +836,15 @@ repeat round for 60 {
            lost when the menu is closed. */
         @savedWhere = ""
         if @edits == "Save" {
-            saveFile("AnyDL/Edited/", @result, false)
-            @savedWhere = " · saved in Files › Shortcuts › AnyDL › Edited"
+            /* Put into a-Shell under a plain name, then moved (in the
+               background) into AnyDL › Edited as name-edited-time.ext. */
+            const editName = fileDetailOf(@result, "Name")
+            const editExtension = fileDetailOf(@result, "File Extension")
+            @editBase = replaceText("[^A-Za-z0-9_-]+", "-", "{editName}", false, true)
+            const editFile = setName(@result, "anydl_edit_{@editBase}.{editExtension}", true)
+            aShellPut(editFile, true)
+            aShellRun("dash -c 'mkdir -p $HOME/Documents/AnyDL/Edited; mv -f $SHORTCUTS/anydl_edit_{@editBase}.{editExtension} $HOME/Documents/AnyDL/Edited/{@editBase}-edited-$(date +%H%M%S).{editExtension}'", "close", false)
+            @savedWhere = " · saved in Files › a-Shell › AnyDL › Edited"
         }
         if @resultKind == "audio" {
             menu "Done · {@sizeBefore} → {@sizeAfter}{@savedWhere}" {
@@ -862,6 +888,16 @@ repeat round for 60 {
             @libraryText = "{@state}"
             const linkFound = matchText('shareddocuments://[^\n]+', "{@libraryText}")
             @libraryLink = getFirstItem(linkFound)
+            if !@libraryLink {
+                /* Nothing downloaded yet: the folders exist (made at start),
+                   so link to them from a-Shell's home folder. */
+                const homeFound = matchText('home=/[^\n ]+', "{@state}")
+                const homeLine = getFirstItem(homeFound)
+                const homePath = replaceText("home=", "", "{homeLine}")
+                const homeLinkText = "shareddocuments://{homePath}/Documents/AnyDL"
+                const homeLinkFound = matchText('^shareddocuments:///.+', "{homeLinkText}")
+                @libraryLink = getFirstItem(homeLinkFound)
+            }
             const summaryFound = matchText('[0-9]+ files? · [^\n]+|No downloads yet', "{@libraryText}")
             @librarySummary = getFirstItem(summaryFound)
             if !@librarySummary {
@@ -962,6 +998,25 @@ repeat round for 60 {
         }
     }
 
+    /* -------------------------------------------- Allow everything. */
+    /* Does one small thing with each kind of access AnyDL uses, so iOS asks
+       about all of them now, together, instead of in the middle of a
+       download. Nothing is changed: test files are deleted again. */
+    if @view == "permissions" {
+        alert("iOS will now ask about each kind of access AnyDL uses, one after another: a-Shell, sending and getting files, the internet, notifications and Photos. Tap Always Allow (or Allow) every time, and AnyDL will not need to ask again.", "Allow everything")
+        aShellRun("echo AnyDL", "close", false)
+        const allowText = "AnyDL permission check"
+        const allowFile = setName(allowText, "anydl_permission.txt", true)
+        aShellPut(allowFile, true)
+        const allowBack = aShellGet("anydl_permission.txt", false, true)
+        aShellRun("rm -f $SHORTCUTS/anydl_permission.txt", "close", false)
+        const allowWeb = downloadURL("https://api.github.com/repos/h4sw5q2wr9-byte/AnyDL/releases/latest")
+        showNotification("Notifications are on.", "AnyDL", false)
+        const allowPhotos = getLatestPhotos(1, false)
+        alert("All set. Saving to Photos and opening Files may each ask once more the first time; tap Always Allow there too.", "Allow everything")
+        @view = "home"
+    }
+
     /* -------------------------------------------- Settings. */
     if @view == "settings" {
         @settingItems: array
@@ -970,7 +1025,7 @@ repeat round for 60 {
         @settingItems += "@@CARD(Storage|{@librarySummary} · keep {@keep}|storage)@@"
         @settingItems += "@@CARD(YouTube sign-in|{@signIn} · for the bot check|signin)@@"
         @settingItems += "@@CARD(Updates|Automatic checks {@updates} · Check now|updates)@@"
-        @settingItems += "@@CARD(Help & about|AnyDL __VERSION__ · setup guide|help)@@"
+        @settingItems += "@@CARD(Help & setup|AnyDL __VERSION__ · allow everything, guide|help)@@"
         @settingItems += "@@CARD(Back|To the main menu|back)@@"
         @settingText = "{@settingItems}"
         @settingFile = setName(@settingText, "settings.vcf", true)
@@ -1046,11 +1101,21 @@ repeat round for 60 {
                     @settingsChanged = true
             }
         }
-        if @setting == "Help & about" {
-            const helpText = "__WELCOME_B64__"
-            const helpData = base64Decode(helpText)
-            const helpPage = setName(helpData, "Welcome to AnyDL.html", true)
-            quicklook(helpPage)
+        if @setting == "Help & setup" {
+            menu "AnyDL __VERSION__" {
+                item "Allow everything once":
+                    @view = "permissions"
+                item "Welcome page":
+                    const helpText = "__WELCOME_B64__"
+                    const helpData = base64Decode(helpText)
+                    const helpPage = setName(helpData, "Welcome to AnyDL.html", true)
+                    quicklook(helpPage)
+                item "Setup guide on GitHub":
+                    openURL("https://github.com/h4sw5q2wr9-byte/AnyDL#set-up")
+                    stop()
+                item "Back":
+                    nothing()
+            }
         }
     }
 
@@ -1115,7 +1180,7 @@ repeat round for 60 {
         }
         if @setting == "Save edits" {
             @editModes = list("Save", "Don't save")
-            @edits = chooseFromList(@editModes, "Media tools results (compressed videos, converted audio, edited photos) are saved by themselves in Files › iCloud Drive › Shortcuts › AnyDL › Edited.")
+            @edits = chooseFromList(@editModes, "Media tools results (compressed videos, converted audio, edited photos) are saved by themselves in Files › a-Shell › AnyDL › Edited.")
             @settingsChanged = true
         }
         if @setting == "Keep downloads" {

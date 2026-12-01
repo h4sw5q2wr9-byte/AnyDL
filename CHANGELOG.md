@@ -1,5 +1,30 @@
 # Changelog
 
+## 3.14
+
+**New**
+
+- **Allow everything once** (Settings › Help & setup, and offered on first
+  start): AnyDL does one small thing with each kind of access it uses, so
+  iOS asks about a-Shell, files, the internet, notifications and Photos all
+  at once. Tap Always Allow on each and AnyDL will not need to ask again.
+
+**Fixed**
+
+- Media tools results were saved in the Shortcuts folder in iCloud Drive,
+  which failed after Reset AnyDL deleted that folder. They are now saved
+  next to the downloads, in Files › a-Shell › AnyDL › Edited.
+- The AnyDL folders (Videos, Audio, Photos, Files, Playlists, Edited) are
+  made at every start, so they exist from the first start and come back if
+  something deleted them. Browse folders works before the first download.
+
+**Faster**
+
+- Start-up asks a-Shell once instead of twice: one background command makes
+  the folders and returns the settings and state together.
+- Menus show faster: each menu's rows are one action instead of two per row
+  (65 row actions became 13).
+
 ## 3.13
 
 **New**

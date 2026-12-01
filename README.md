@@ -119,7 +119,7 @@ only shows what the tool can use, so a photo never ends up in a video tool.
 | Audio tools | **Trim**, **Convert** (M4A, AIFF), **Change speed**. Works on audio files, or on the sound of a video from Photos |
 
 Slow steps show a notification while they work. Each result is saved by
-itself in **Files › iCloud Drive › Shortcuts › AnyDL › Edited** (turn this off
+itself in **Files › On My iPhone › a-Shell › AnyDL › Edited** (turn this off
 in Settings › Storage › Save edits), shows the size before and after, and can
 be previewed, saved to Photos or Files, shared, or edited further with another
 tool (**Edit more**).
@@ -141,13 +141,13 @@ Settings is split into short menus. Each row shows its current value.
 | | Subtitles | Off (default), or one of 15 languages, built into the video |
 | After download | | Keep in Files (default), Preview, Save to Photos |
 | Storage | Keep downloads | Forever (default), 1 month, 1 week, 1 day |
-| | Save edits | Save (default): Media tools results go to Files › Shortcuts › AnyDL › Edited; or Don't save |
+| | Save edits | Save (default): Media tools results go to Files › a-Shell › AnyDL › Edited; or Don't save |
 | | Clear downloads | Delete everything, or downloads older than a week |
 | | Reset AnyDL | Delete all of AnyDL's files and settings and start like new; optionally also remove its download tools |
 | | Open AnyDL folder | |
 | YouTube sign-in | | See [YouTube says I'm a bot](#youtube-says-im-a-bot) |
 | Updates | | Check now, and automatic checks on or off |
-| Help & about | | The welcome page and version |
+| Help & setup | | **Allow everything once** (asks for every permission AnyDL uses, together), the welcome page, the setup guide |
 
 Quality means the short side of the picture, so an upright 720x1280 video
 is 720p. If a video has no such size, the closest smaller one is used, and

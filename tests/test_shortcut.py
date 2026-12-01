@@ -142,14 +142,22 @@ def test_cancel_never_clears_downloads():
 
 
 def startup():
-    return code[code.index("const settingsFile"):code.index("repeat round")]
+    return code[code.index("const startupOutput"):code.index("repeat round")]
 
 
-def test_startup_reads_a_shell_twice():
-    reads = re.findall(r'aShellGet\("([^"]+)"', startup())
-    assert reads == ["anydl_settings.txt", "anydl_state.txt"]
+def test_startup_asks_a_shell_once():
+    start = startup()
+    # one background command makes the folders and prints settings and state
+    calls = re.findall(r"aShellOutput\(\"([^\"]+)\", \"close\"", start)
+    assert len(calls) == 1
+    for folder in ("Videos", "Audio", "Photos", "Files", "Playlists", "Edited"):
+        assert "$HOME/Documents/AnyDL/%s" % folder in calls[0]
+    assert "cat $SHORTCUTS/anydl_settings.txt" in calls[0] and "cat $SHORTCUTS/anydl_state.txt" in calls[0]
+    # the two plain reads are only the fallback
+    fallback = start[start.index('if @state !contains "home=" {'):]
+    assert fallback.index('aShellGet("anydl_settings.txt"') < fallback.index("}")
     # the old iCloud welcome flag is only read until the settings say so
-    assert startup().index('if @settings !contains "welcomed=yes"') < startup().index('getFile("AnyDL/welcome.txt"')
+    assert start.index('if @state !contains "welcomed=yes"') < start.index('getFile("AnyDL/welcome.txt"')
 
 
 def test_the_script_is_only_unpacked_when_a_shell_needs_it():
@@ -169,7 +177,17 @@ def test_reset_runs_in_the_background_and_asks_first():
 
 def test_settings_are_saved_with_every_key():
     saves = re.findall(r'@settings = "(quality=[^"]+)"', code)
-    assert len(saves) == 2 and saves[0] == saves[1]
+    assert len(saves) >= 2 and len(set(saves)) == 1      # one form everywhere
     keys = [part.split("=")[0] for part in saves[0].split("\\n")]
     for key in ("quality", "after", "edits", "updateseen", "resumestop", "welcomed"):
         assert key in keys
+
+
+def test_menu_rows_are_merged_without_losing_any():
+    subprocess.run([sys.executable, str(root / "build.py")], check=True, capture_output=True)
+    built = (root / "AnyDL.cherri").read_text(encoding="utf-8")
+    titles_in = [title.strip() for title, _, _ in cards]
+    titles_out = re.findall(r"N;CHARSET=utf-8:([^\\]+)\\n", built)
+    assert titles_out == titles_in                       # every row, same order
+    lines = len(re.findall(r'\+= "BEGIN:VCARD', built))
+    assert lines < len(cards) / 3                         # far fewer actions

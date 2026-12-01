@@ -354,8 +354,8 @@ class FakeResponse:
         return False
 
 
-@pytest.mark.parametrize("latest,offered", [("v9.9", "9.9"), ("v3.14", "3.14"), ("v4.0", "4.0"),
-                                            ("v3.13", None), ("v3.9", None), ("v2.7", None)])
+@pytest.mark.parametrize("latest,offered", [("v9.9", "9.9"), ("v3.15", "3.15"), ("v4.0", "4.0"),
+                                            ("v3.14", None), ("v3.9", None), ("v2.7", None)])
 def test_update_check(anydl, monkeypatch, latest, offered):
     monkeypatch.setattr(anydl.urllib.request, "urlopen",
                         lambda *a, **k: FakeResponse(json.dumps({"tag_name": latest}).encode()))
@@ -869,3 +869,14 @@ def test_state_is_written_before_handing_back(anydl, monkeypatch):
     monkeypatch.setattr(anydl, "a_shell", lambda cmd: order.append(cmd.split()[0]))
     anydl.back_to_shortcuts()
     assert order == ["state", "open"]
+
+
+def test_the_edited_folder_stays_where_it_is(anydl):
+    edited = anydl.library / "Edited"
+    edited.mkdir(parents=True)
+    (edited / "IMG_1-edited-101010.m4a").write_bytes(b"x")
+    anydl.migrate_library()
+    assert (edited / "IMG_1-edited-101010.m4a").exists()
+    assert not (anydl.library / "Playlists" / "Edited").exists()
+    anydl.write_library_summary()
+    assert all((anydl.library / f).is_dir() for f in ("Videos", "Audio", "Photos", "Files", "Playlists", "Edited"))
