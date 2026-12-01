@@ -354,8 +354,8 @@ class FakeResponse:
         return False
 
 
-@pytest.mark.parametrize("latest,offered", [("v9.9", "9.9"), ("v3.13", "3.13"), ("v4.0", "4.0"),
-                                            ("v3.12", None), ("v3.9", None), ("v2.7", None)])
+@pytest.mark.parametrize("latest,offered", [("v9.9", "9.9"), ("v3.14", "3.14"), ("v4.0", "4.0"),
+                                            ("v3.13", None), ("v3.9", None), ("v2.7", None)])
 def test_update_check(anydl, monkeypatch, latest, offered):
     monkeypatch.setattr(anydl.urllib.request, "urlopen",
                         lambda *a, **k: FakeResponse(json.dumps({"tag_name": latest}).encode()))
@@ -840,3 +840,32 @@ def test_an_embedded_player_is_not_saved_as_a_web_page(anydl, site, monkeypatch)
 
 def test_logged_in_wording(anydl):
     assert "AnyDL has no login" in anydl.clean_error("ERROR: [vimeo] 1: The web client only works when logged-in.")
+
+
+# ---------------------------------------------------------------- state for the shortcut
+
+def test_state_has_everything_the_shortcut_reads(anydl, site):
+    (anydl.base / "anydl_update.txt").write_text("9.9")
+    (anydl.base / "anydl_resume.txt").write_text("My list · 3 of 9 saved")
+    run_job(anydl, "video", site + "/clip.mp4")
+    state = (anydl.base / "anydl_state.txt").read_text()
+    lines = state.split("\n")
+    assert lines[0] == "script=%s" % anydl.VERSION
+    assert "update=9.9" in lines and "resume=My list · 3 of 9 saved" in lines
+    assert any(l.startswith("shareddocuments://") for l in lines)
+    assert "1 file · " in state and "Not set up" in state
+
+
+def test_state_never_offers_this_or_an_older_version(anydl):
+    for old in (anydl.VERSION, "1.0"):
+        (anydl.base / "anydl_update.txt").write_text(old)
+        anydl.write_state()
+        assert "update=" not in (anydl.base / "anydl_state.txt").read_text()
+
+
+def test_state_is_written_before_handing_back(anydl, monkeypatch):
+    order = []
+    monkeypatch.setattr(anydl, "write_state", lambda: order.append("state"))
+    monkeypatch.setattr(anydl, "a_shell", lambda cmd: order.append(cmd.split()[0]))
+    anydl.back_to_shortcuts()
+    assert order == ["state", "open"]

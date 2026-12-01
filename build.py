@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build AnyDL.cherri from AnyDL.cherri.in.
 
-Fills in the embedded files (anydl.py, the welcome page), the version from
+Fills in the embedded files (anydl.py zipped, the welcome page), the version from
 anydl.py, and the menu rows: @@CARD(Title|Subtitle|icon)@@ becomes a vCard
 with icons/<icon>.png as its picture, which Shortcuts shows as a contact in
 "Choose from List". The subtitle may contain {@variables}.
@@ -20,6 +20,20 @@ def b64(path):
     return base64.b64encode((here / path).read_bytes()).decode()
 
 
+def script_zip_b64():
+    """anydl.py in a zip (about a third of its size), the same bytes every
+    build: a fixed date and no extra fields."""
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        info = zipfile.ZipInfo("anydl.py", date_time=(2026, 1, 1, 0, 0, 0))
+        info.compress_type = zipfile.ZIP_DEFLATED
+        info.external_attr = 0o644 << 16
+        z.writestr(info, (here / "anydl.py").read_bytes())
+    return base64.b64encode(buf.getvalue()).decode()
+
+
 def card(match):
     title, subtitle, icon = (part.strip() for part in match.groups())
     for text in (title, subtitle):
@@ -31,7 +45,7 @@ def card(match):
 
 version = re.search(r'^VERSION = "(\d+)\.(\d+)"', (here / "anydl.py").read_text(), re.M)
 source = (here / "AnyDL.cherri.in").read_text()
-source = source.replace("__SCRIPT_B64__", b64("anydl.py"))
+source = source.replace("__SCRIPT_ZIP_B64__", script_zip_b64())
 source = source.replace("__WELCOME_B64__", b64("welcome.html"))
 source = source.replace("__VERSION_NUM__", str(int(version.group(1)) * 1000 + int(version.group(2))))
 source = source.replace("__VERSION__", "%s.%s" % version.groups())

@@ -143,6 +143,7 @@ Settings is split into short menus. Each row shows its current value.
 | Storage | Keep downloads | Forever (default), 1 month, 1 week, 1 day |
 | | Save edits | Save (default): Media tools results go to Files › Shortcuts › AnyDL › Edited; or Don't save |
 | | Clear downloads | Delete everything, or downloads older than a week |
+| | Reset AnyDL | Delete all of AnyDL's files and settings and start like new; optionally also remove its download tools |
 | | Open AnyDL folder | |
 | YouTube sign-in | | See [YouTube says I'm a bot](#youtube-says-im-a-bot) |
 | Updates | | Check now, and automatic checks on or off |

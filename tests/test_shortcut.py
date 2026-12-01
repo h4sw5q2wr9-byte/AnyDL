@@ -112,7 +112,8 @@ def test_a_stopped_download_can_be_continued_from_the_menu():
     home = blocks()["home"]
     assert "@@CARD(Continue download|{@resume}|resume)@@" in home
     assert '"resume\\n{@settings}"' in home
-    assert 'aShellGet("anydl_resume.txt", false, true)' in code
+    assert "matchText('resume=[^\\n]*', \"{@state}\")" in code
+    assert "@resumeStop = @resume" in home
 
 
 def test_the_playlist_result_offers_continue():
@@ -138,3 +139,37 @@ def test_cancel_never_clears_downloads():
     storage = blocks()["storage"]
     assert '@clearWhat = "none"' in storage
     assert 'if @clearWhat != "none" {' in storage
+
+
+def startup():
+    return code[code.index("const settingsFile"):code.index("repeat round")]
+
+
+def test_startup_reads_a_shell_twice():
+    reads = re.findall(r'aShellGet\("([^"]+)"', startup())
+    assert reads == ["anydl_settings.txt", "anydl_state.txt"]
+    # the old iCloud welcome flag is only read until the settings say so
+    assert startup().index('if @settings !contains "welcomed=yes"') < startup().index('getFile("AnyDL/welcome.txt"')
+
+
+def test_the_script_is_only_unpacked_when_a_shell_needs_it():
+    assert 'if @state !contains "script=__VERSION__" {' in code
+    assert "extractArchive(scriptZip)" in code
+    puts = re.findall(r"aShellPut\((@?scriptFile)", code)
+    assert puts and set(puts) == {"@scriptFile"}
+    assert code.count("if @scriptFile {") == len(puts)
+
+
+def test_reset_runs_in_the_background_and_asks_first():
+    storage = blocks()["storage"]
+    assert '@resetWhat = "none"' in storage and 'if @resetWhat != "none" {' in storage
+    for command in ("rm -rf $HOME/Documents/AnyDL", "rm -f $SHORTCUTS/anydl*"):
+        assert 'aShellRun("%s", "close", false)' % command in storage
+
+
+def test_settings_are_saved_with_every_key():
+    saves = re.findall(r'@settings = "(quality=[^"]+)"', code)
+    assert len(saves) == 2 and saves[0] == saves[1]
+    keys = [part.split("=")[0] for part in saves[0].split("\\n")]
+    for key in ("quality", "after", "edits", "updateseen", "resumestop", "welcomed"):
+        assert key in keys

@@ -56,7 +56,7 @@ import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
 
-VERSION = "3.12"
+VERSION = "3.13"
 
 BASE = os.environ.get("ANYDL_DIR") or os.environ.get("SHORTCUTS") or os.getcwd()
 TMP = os.path.join(BASE, "anydl_tmp")
@@ -80,6 +80,10 @@ UPDATE_FILE = os.path.join(BASE, "anydl_update.txt")
 UPDATE_STATE_FILE = os.path.join(BASE, "anydl_update_state.json")
 STAMP_FILE = os.path.join(BASE, "anydl_stamp.txt")
 LIBRARY_FILE = os.path.join(BASE, "anydl_library.txt")
+# Everything the shortcut wants to know at start, in one file it reads in
+# one go: this script's version, a newer AnyDL release, a playlist download
+# to continue, and the AnyDL folder's link, summary and sign-in status.
+STATE_FILE = os.path.join(BASE, "anydl_state.txt")
 HISTORY_FILE = os.path.join(BASE, "anydl_history.json")
 HISTORY_LIST_FILE = os.path.join(BASE, "anydl_history.txt")
 HISTORY_LINKS_FILE = os.path.join(BASE, "anydl_history_links.txt")
@@ -180,12 +184,14 @@ def back_to_shortcuts():
     global _handed_off
     if not _handed_off:
         _handed_off = True
+        write_state()
         a_shell("open " + RETURN_URL)
 
 
 def show_in_ashell(path):
     global _handed_off
     _handed_off = True
+    write_state()
     # a-Shell splits the command line itself; names never contain double
     # quotes or backslashes (see safe_name), so plain quoting is enough.
     a_shell('view "%s"' % path)
@@ -470,6 +476,7 @@ def finish(files=None, error=None):
         finish_run(saved, "Opening the folder in Files…")
         global _handed_off
         _handed_off = True
+        write_state()
         a_shell("open " + files_link(folder))
         sys.exit(0)
 
@@ -640,6 +647,34 @@ def human_size(size):
         if size < 1024 or unit == "GB":
             return ("%d %s" % (size, unit)) if unit == "bytes" else ("%.1f %s" % (size, unit))
         size /= 1024.0
+
+
+def write_state():
+    """Write STATE_FILE for the shortcut. Never fails a download."""
+    try:
+        lines = ["script=%s" % VERSION]
+        try:
+            with open(UPDATE_FILE, encoding="utf-8") as f:
+                newer = f.read().strip()
+            if re.fullmatch(r"\d+\.\d+", newer) and version_tuple(newer) > version_tuple(VERSION):
+                lines.append("update=%s" % newer)
+        except OSError:
+            pass
+        try:
+            with open(RESUME_INFO, encoding="utf-8") as f:
+                resume = f.read().strip()
+            if resume.endswith(" saved"):
+                lines.append("resume=%s" % resume)
+        except OSError:
+            pass
+        if not os.path.exists(LIBRARY_FILE):
+            write_library_summary()
+        with open(LIBRARY_FILE, encoding="utf-8") as f:
+            lines.append(f.read().strip())
+        with open(STATE_FILE, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+    except Exception:
+        pass
 
 
 def write_library_summary():
@@ -2181,6 +2216,8 @@ def run(mode, url, options=None):
 
 def main():
     global OPTIONS
+    import atexit
+    atexit.register(write_state)
     os.makedirs(BASE, exist_ok=True)
     os.chdir(BASE)
     write_status("The download did not finish. Run the shortcut again and wait for a-Shell to return.")

@@ -3,7 +3,7 @@
 // and run inside the a-Shell app. The media tools use iOS's own actions.
 //
 // build.py also fills in:
-//   __SCRIPT_B64__, __WELCOME_B64__   embedded files
+//   __SCRIPT_ZIP_B64__, __WELCOME_B64__   embedded files (the script zipped)
 //   __VERSION__, __VERSION_NUM__      "3.0" and 3000, from anydl.py
 //   @@CARD(title | subtitle | icon name)@@  a menu row: a vCard with an icon from
 //                                      icons/<icon>.png; the subtitle may
@@ -163,37 +163,17 @@ if @input contains "anydl-return" {
     }
 }
 
-/* ------------------------------------------------ First run: welcome. */
-/* A welcome page with the setup steps, shown before anything needs a-Shell,
-   so someone without it is told to install it. The flag lives in the
-   Shortcuts folder for the same reason. */
-const welcomeText = "__WELCOME_B64__"
-const welcomeData = base64Decode(welcomeText)
-const welcomePage = setName(welcomeData, "Welcome to AnyDL.html", true)
-const welcomeFlag = getFile("AnyDL/welcome.txt", nil, false)
-@welcomed = "{welcomeFlag}"
-if @welcomed !contains "Welcome" {
-    quicklook(welcomePage)
-    menu "Ready to start?" {
-        item "I have a-Shell, let's go":
-            const flagText = "Welcome shown. Delete this file to see it again."
-            saveFile("AnyDL/welcome.txt", flagText, true)
-        item "Get a-Shell from the App Store":
-            openURL("https://apps.apple.com/app/a-shell/id1473805438")
-            stop()
-        item "Open the setup guide":
-            openURL("https://github.com/h4sw5q2wr9-byte/AnyDL#set-up")
-            stop()
-    }
-}
-
-/* ------------------------------------------------ Settings. */
-/* Saved in a-Shell as key=value lines. Values are stored as shown, and the
-   downloader reads them too. The defaults follow the saved ones, so the
-   first match is the saved value when there is one. */
+/* ------------------------------------------------ Settings and state. */
+/* Two quick reads from a-Shell: the settings (written by this shortcut, as
+   key=value lines) and the downloader's state (written by anydl.py after
+   each run: its version, a newer AnyDL release, a playlist to continue,
+   and facts about the AnyDL folder). The defaults follow the saved
+   settings, so the first match is the saved value when there is one. */
 const settingsFile = aShellGet("anydl_settings.txt", false, true)
 @settings = "{settingsFile}"
-@withDefaults = "{@settings}\nquality=Best\nfps=Any\ncodec=Most compatible\naudio=Original\nsubtitles=Off\nafter=Keep in Files\nkeep=Forever\nupdates=On\nedits=Save"
+const stateFile = aShellGet("anydl_state.txt", false, true)
+@state = "{stateFile}"
+@withDefaults = "{@settings}\nquality=Best\nfps=Any\ncodec=Most compatible\naudio=Original\nsubtitles=Off\nafter=Keep in Files\nkeep=Forever\nupdates=On\nedits=Save\nupdateseen=none\nresumestop=none"
 const qualityFound = matchText('quality=[^\n]*', "{@withDefaults}")
 const qualityLine = getFirstItem(qualityFound)
 @quality = replaceText("quality=", "", "{qualityLine}")
@@ -222,26 +202,76 @@ const editsFound = matchText('edits=[^\n]*', "{@withDefaults}")
 const editsLine = getFirstItem(editsFound)
 @edits = replaceText("edits=", "", "{editsLine}")
 
+const updateSeenFound = matchText('updateseen=[^\n]*', "{@withDefaults}")
+const updateSeenLine = getFirstItem(updateSeenFound)
+@updateSeen = replaceText("updateseen=", "", "{updateSeenLine}")
+const resumeStopFound = matchText('resumestop=[^\n]*', "{@withDefaults}")
+const resumeStopLine = getFirstItem(resumeStopFound)
+@resumeStop = replaceText("resumestop=", "", "{resumeStopLine}")
+@settingsChanged = false
+
+/* ------------------------------------------------ First run: welcome. */
+/* The setup steps, once. Before 3.13 the "welcome shown" flag was a file in
+   the Shortcuts folder in iCloud Drive, which could be slow to read; it is
+   read once more to carry it over, then the flag lives in the settings. */
+if @settings !contains "welcomed=yes" {
+    const oldWelcomeFlag = getFile("AnyDL/welcome.txt", nil, false)
+    @oldWelcomed = "{oldWelcomeFlag}"
+    if @oldWelcomed !contains "Welcome" {
+        const welcomeText = "__WELCOME_B64__"
+        const welcomeData = base64Decode(welcomeText)
+        const welcomePage = setName(welcomeData, "Welcome to AnyDL.html", true)
+        quicklook(welcomePage)
+        menu "Ready to start?" {
+            item "I have a-Shell, let's go":
+                nothing()
+            item "Get a-Shell from the App Store":
+                openURL("https://apps.apple.com/app/a-shell/id1473805438")
+                stop()
+            item "Open the setup guide":
+                openURL("https://github.com/h4sw5q2wr9-byte/AnyDL#set-up")
+                stop()
+        }
+    }
+    @settingsChanged = true
+}
+
 /* A newer version found by the downloader's daily check, offered once. */
-const updateFile = aShellGet("anydl_update.txt", false, true)
-@update = "{updateFile}"
+const updateFound = matchText('update=[0-9]+\.[0-9]+', "{@state}")
+const updateLine = getFirstItem(updateFound)
+@update = replaceText("update=", "", "{updateLine}")
 if @update contains "." {
-    const seenText = "seen"
-    const seenFile = setName(seenText, "anydl_update.txt", true)
-    aShellPut(seenFile, true)
-    menu "AnyDL {@update} is available (you have __VERSION__)" {
-        item "Update now":
-            openURL("https://github.com/h4sw5q2wr9-byte/AnyDL/releases/latest")
-            stop()
-        item "Later":
-            nothing()
+    if @update != @updateSeen {
+        @updateSeen = @update
+        @settingsChanged = true
+        menu "AnyDL {@update} is available (you have __VERSION__)" {
+            item "Update now":
+                openURL("https://github.com/h4sw5q2wr9-byte/AnyDL/releases/latest")
+                stop()
+            item "Later":
+                nothing()
+        }
     }
 }
 
 /* A playlist download that stopped before it finished (a-Shell closed,
-   the connection dropped, or some videos failed), offered in the main menu. */
-const resumeFile = aShellGet("anydl_resume.txt", false, true)
-@resume = "{resumeFile}"
+   the connection dropped, or some videos failed), offered in the main
+   menu, unless it was stopped on purpose. */
+const resumeFound = matchText('resume=[^\n]*', "{@state}")
+const resumeLine = getFirstItem(resumeFound)
+@resume = replaceText("resume=", "", "{resumeLine}")
+if @resume == @resumeStop {
+    @resume = "stopped"
+}
+
+/* Settings that changed above (welcome shown, update seen) are saved now,
+   so they hold even when the menu is closed right away. */
+if @settingsChanged == true {
+    @settings = "quality={@quality}\nfps={@fps}\ncodec={@codec}\naudio={@audio}\nsubtitles={@subtitles}\nafter={@after}\nkeep={@keep}\nupdates={@updates}\nedits={@edits}\nupdateseen={@updateSeen}\nresumestop={@resumeStop}\nwelcomed=yes"
+    const earlySettingsFile = setName(@settings, "anydl_settings.txt", true)
+    aShellPut(earlySettingsFile, true)
+    @settingsChanged = false
+}
 
 /* ------------------------------------------------ What was shared. */
 /* A link (shared, or on the clipboard) opens the download menu. A photo,
@@ -270,10 +300,15 @@ if @link {
     @heading = "Download from {site}"
 }
 
-/* The downloader script, put into a-Shell before each a-Shell job. */
-const scriptText = "__SCRIPT_B64__"
-const scriptData = base64Decode(scriptText)
-const scriptFile = setName(scriptData, "anydl.py", true)
+/* The downloader script, zipped. It is unpacked and put into a-Shell only
+   when a-Shell does not have this version yet (the state says which). */
+@scriptFile = nil
+if @state !contains "script=__VERSION__" {
+    const scriptZipText = "__SCRIPT_ZIP_B64__"
+    const scriptZipData = base64Decode(scriptZipText)
+    const scriptZip = setName(scriptZipData, "anydl.zip", true)
+    @scriptFile = extractArchive(scriptZip)
+}
 
 /* ------------------------------------------------ Menus. */
 /* One loop, one menu at a time: @view names the menu to show, and every
@@ -342,17 +377,19 @@ repeat round for 60 {
                goes on where it stopped. */
             menu "{@resume}" {
                 item "Continue":
-                    aShellPut(scriptFile, true)
+                    if @scriptFile {
+                        showNotification("Setting up AnyDL __VERSION__ in a-Shell. The first download after installing or updating can take a minute.", "AnyDL", false)
+                        aShellPut(@scriptFile, true)
+                    }
                     const resumeJobText = "resume\n{@settings}"
                     const resumeJobFile = setName(resumeJobText, "anydl_job.txt", true)
                     aShellPut(resumeJobFile, true)
                     aShellRun("cd $SHORTCUTS\npython anydl.py", "open", false)
                     stop()
                 item "Stop it and keep what is saved":
-                    const stoppedText = "stopped"
-                    const stoppedFile = setName(stoppedText, "anydl_resume.txt", true)
-                    aShellPut(stoppedFile, true)
-                    @resume = ""
+                    @resumeStop = @resume
+                    @resume = "stopped"
+                    @settingsChanged = true
                 item "Back":
                     nothing()
             }
@@ -396,7 +433,10 @@ repeat round for 60 {
         /* Hand the downloader script and the job to a-Shell, and start it.
            This shortcut ends here; a-Shell shows the result, or starts
            AnyDL again when it needs to. */
-        aShellPut(scriptFile, true)
+        if @scriptFile {
+            showNotification("Setting up AnyDL __VERSION__ in a-Shell. The first download after installing or updating can take a minute.", "AnyDL", false)
+            aShellPut(@scriptFile, true)
+        }
         const jobText = "{@mode}\n{@link}\n{@settings}\n{@extra}"
         const jobFile = setName(jobText, "anydl_job.txt", true)
         aShellPut(jobFile, true)
@@ -819,8 +859,7 @@ repeat round for 60 {
     /* Facts about the AnyDL folder, read from a-Shell when first needed. */
     if @libraryLoaded == false {
         if @view == "library" || @view == "folders" || @view == "settings" || @view == "storage" {
-            const libraryFile = aShellGet("anydl_library.txt", false, true)
-            @libraryText = "{libraryFile}"
+            @libraryText = "{@state}"
             const linkFound = matchText('shareddocuments://[^\n]+', "{@libraryText}")
             @libraryLink = getFirstItem(linkFound)
             const summaryFound = matchText('[0-9]+ files? · [^\n]+|No downloads yet', "{@libraryText}")
@@ -866,7 +905,10 @@ repeat round for 60 {
                 const historyNumber = number(numberText)
                 menu "{@historyLine}" {
                     item "Download again":
-                        aShellPut(scriptFile, true)
+                        if @scriptFile {
+                            showNotification("Setting up AnyDL __VERSION__ in a-Shell. The first download after installing or updating can take a minute.", "AnyDL", false)
+                            aShellPut(@scriptFile, true)
+                        }
                         const againText = "again\n{numberText}\n{@settings}"
                         const againFile = setName(againText, "anydl_job.txt", true)
                         aShellPut(againFile, true)
@@ -921,7 +963,6 @@ repeat round for 60 {
     }
 
     /* -------------------------------------------- Settings. */
-    @settingsChanged = false
     if @view == "settings" {
         @settingItems: array
         @settingItems += "@@CARD(Downloads|{@quality} · {@fps} · {@audio} audio · subtitles {@subtitles}|downloads)@@"
@@ -1006,7 +1047,10 @@ repeat round for 60 {
             }
         }
         if @setting == "Help & about" {
-            quicklook(welcomePage)
+            const helpText = "__WELCOME_B64__"
+            const helpData = base64Decode(helpText)
+            const helpPage = setName(helpData, "Welcome to AnyDL.html", true)
+            quicklook(helpPage)
         }
     }
 
@@ -1059,6 +1103,7 @@ repeat round for 60 {
         @storageItems += "@@CARD(Save edits|{@edits} · Media tools results to Files|after)@@"
         @storageItems += "@@CARD(Clear downloads|{@librarySummary}|clear)@@"
         @storageItems += "@@CARD(Open AnyDL folder|In Files › a-Shell › AnyDL|folders)@@"
+        @storageItems += "@@CARD(Reset AnyDL|Delete all its files and settings and start fresh|reset)@@"
         @storageItems += "@@CARD(Back|To Settings|back)@@"
         @storageText = "{@storageItems}"
         @storageFile = setName(@storageText, "storage.vcf", true)
@@ -1077,6 +1122,35 @@ repeat round for 60 {
             @keepModes = list("Forever", "1 month", "1 week", "1 day")
             @keep = chooseFromList(@keepModes, "Delete downloads from the AnyDL folder automatically after:")
             @settingsChanged = true
+        }
+        if @setting == "Reset AnyDL" {
+            @resetWhat = "none"
+            menu "Reset AnyDL? This deletes all downloads, edits, history, settings and your cookies.txt, so AnyDL starts like new. It cannot be undone." {
+                item "Reset AnyDL":
+                    @resetWhat = "files"
+                item "Reset and remove its download tools":
+                    @resetWhat = "tools"
+                item "Cancel":
+                    nothing()
+            }
+            if @resetWhat != "none" {
+                /* In the background (like SW-DLT's uninstall): a-Shell stays
+                   closed. The download tools are shared Python packages, so
+                   they are only removed when asked. */
+                aShellRun("rm -rf $HOME/Documents/AnyDL", "close", false)
+                aShellRun("rm -rf $SHORTCUTS/anydl_tmp", "close", false)
+                aShellRun("rm -f $SHORTCUTS/anydl*", "close", false)
+                const oldShortcutsFolder = getFile("AnyDL", nil, false)
+                if oldShortcutsFolder {
+                    deleteFiles(oldShortcutsFolder, true)
+                }
+                if @resetWhat == "tools" {
+                    aShellRun("pip uninstall -y yt-dlp yt-dlp-ejs yt-dlp-apple-webkit-jsi gallery-dl\necho\necho AnyDL was reset and its download tools were removed.", "open", false)
+                    stop()
+                }
+                alert("AnyDL was reset. Next time it starts like new, with the welcome page.", "Reset AnyDL")
+                stop()
+            }
         }
         if @setting == "Open AnyDL folder" {
             if @libraryLink {
@@ -1097,7 +1171,10 @@ repeat round for 60 {
                     nothing()
             }
             if @clearWhat != "none" {
-                aShellPut(scriptFile, true)
+                if @scriptFile {
+                    showNotification("Setting up AnyDL __VERSION__ in a-Shell. The first download after installing or updating can take a minute.", "AnyDL", false)
+                    aShellPut(@scriptFile, true)
+                }
                 const clearText = "clear\n{@clearWhat}"
                 const clearFile = setName(clearText, "anydl_job.txt", true)
                 aShellPut(clearFile, true)
@@ -1109,8 +1186,9 @@ repeat round for 60 {
 
     /* Save settings only when one changed. */
     if @settingsChanged == true {
-        @settings = "quality={@quality}\nfps={@fps}\ncodec={@codec}\naudio={@audio}\nsubtitles={@subtitles}\nafter={@after}\nkeep={@keep}\nupdates={@updates}\nedits={@edits}"
+        @settings = "quality={@quality}\nfps={@fps}\ncodec={@codec}\naudio={@audio}\nsubtitles={@subtitles}\nafter={@after}\nkeep={@keep}\nupdates={@updates}\nedits={@edits}\nupdateseen={@updateSeen}\nresumestop={@resumeStop}\nwelcomed=yes"
         const newSettingsFile = setName(@settings, "anydl_settings.txt", true)
         aShellPut(newSettingsFile, true)
+        @settingsChanged = false
     }
 }

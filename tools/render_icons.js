@@ -31,6 +31,8 @@ const icons = [
   ['downloads', 'sliders-horizontal', RED], ['photocompress', 'image-down', PURPLE],
   // 3.8
   ['resume', 'circle-play', GREEN],
+  // 3.13
+  ['reset', 'rotate-ccw', CRIMSON],
 ];
 (async () => {
   const b = await chromium.launch();

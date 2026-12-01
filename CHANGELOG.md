@@ -1,5 +1,26 @@
 # Changelog
 
+## 3.13
+
+**New**
+
+- **Reset AnyDL** in Settings › Storage: deletes all of AnyDL's downloads,
+  edits, history and settings in the background, so it starts like new,
+  with the welcome page. "Reset and remove its download tools" also removes
+  yt-dlp and gallery-dl from a-Shell.
+
+**Faster**
+
+- Starting AnyDL reads a-Shell twice (settings, and one state file the
+  downloader writes) instead of reading five files, one of them the
+  welcome flag in iCloud Drive, which could be slow. The flag now lives in
+  the settings.
+- The embedded downloader is zipped (the shortcut is about 90 KB smaller)
+  and is only unpacked and copied into a-Shell when a-Shell does not have
+  this version yet. That first time, a notification says setup can take a
+  minute.
+- The welcome page is only unpacked when it is shown.
+
 ## 3.12
 
 **Changed**
