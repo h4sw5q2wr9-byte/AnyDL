@@ -1,5 +1,24 @@
 # Changelog
 
+## 3.17
+
+**New**
+
+- **Compress video to a size**: Half the size, Under 25 MB and Under 10 MB.
+  iOS's own compression can only lower the resolution, so a video that is
+  already small stayed the same size (1.7 MB → 1.7 MB). These use ffmpeg in
+  a-Shell instead: the bitrate is worked out from the video's length, the
+  picture is only made smaller when needed, the iPhone's hardware encoder
+  does the work, and the result is never bigger than the original. It is
+  saved in Files › a-Shell › AnyDL › Edited and opens in a preview.
+
+**Fixed**
+
+- Saving a Media tools result sent the video's file name to a-Shell as part
+  of a command, which iOS treats as content from Photos and could ask about
+  each time. Edits are now named by date and time, and the command holds no
+  text from the video.
+
 ## 3.16
 
 **Changed**

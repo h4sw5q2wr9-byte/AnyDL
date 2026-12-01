@@ -114,7 +114,7 @@ only shows what the tool can use, so a photo never ends up in a video tool.
 
 | Tools | What they do |
 | --- | --- |
-| Video tools | **Compress** (540p, 720p, 1080p, or HEVC for about half the size at the same resolution), **Trim**, **Change speed** (slow motion or double), **Rotate**, **Make a GIF**, **Extract audio** (M4A) |
+| Video tools | **Compress** to a size (Half the size, Under 25 MB, Under 10 MB, with ffmpeg in a-Shell) or with iOS presets (540p, 720p, 1080p, or HEVC for about half the size at the same resolution), **Trim**, **Change speed** (slow motion or double), **Rotate**, **Make a GIF**, **Extract audio** (M4A) |
 | Photo tools | **Compress** (1280 px, 2048 px or full size, as JPEG or HEIF; never enlarges), **Resize**, **Convert** (JPEG, PNG, HEIF), **Remove background**, **Remove location & info**, **Rotate or flip** |
 | Audio tools | **Trim**, **Convert** (M4A, AIFF), **Change speed**. Works on audio files, or on the sound of a video from Photos |
 

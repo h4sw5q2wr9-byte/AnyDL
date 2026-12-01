@@ -566,9 +566,33 @@ repeat round for 60 {
                 @sizeBefore = "{videoSizeBefore}"
                 @resultKind = "video"
                 if @tool == "Compress video" {
-                    @compressions = list("Small · 540p, smallest", "Medium · 720p, for sharing", "HEVC · 1080p, about half", "Large · 1080p, for 4K videos", "HEVC 4K · for 4K videos")
-                    const compressPicked = chooseFromList(@compressions, "Compress (now {@sizeBefore}). A lower resolution saves the most; HEVC keeps the resolution.")
+                    @compressions = list("Half the size", "Under 25 MB", "Under 10 MB", "Small · 540p", "Medium · 720p", "HEVC · 1080p, about half", "Large · 1080p", "HEVC 4K")
+                    const compressPicked = chooseFromList(@compressions, "Compress (now {@sizeBefore}). Half the size and Under 25 or 10 MB really aim at that size (in a-Shell). The others are iOS presets: they only lower the resolution, so a small video stays the same.")
                     @compression = "{compressPicked}"
+                    /* To a size: ffmpeg in a-Shell (anydl.py compress). */
+                    @compressTarget = "none"
+                    if @compression == "Half the size" {
+                        @compressTarget = "half"
+                    }
+                    if @compression == "Under 25 MB" {
+                        @compressTarget = "25"
+                    }
+                    if @compression == "Under 10 MB" {
+                        @compressTarget = "10"
+                    }
+                    if @compressTarget != "none" {
+                        if @scriptFile {
+                            showNotification("Setting up AnyDL __VERSION__ in a-Shell. The first time can take a minute.", "AnyDL", false)
+                            aShellPut(@scriptFile, true)
+                        }
+                        const compressInput = setName(@media, "anydl_compress_in", false)
+                        aShellPut(compressInput, true)
+                        const compressJobText = "compress\n{@compressTarget}\n{@settings}"
+                        const compressJobFile = setName(compressJobText, "anydl_job.txt", true)
+                        aShellPut(compressJobFile, true)
+                        aShellRun("cd $SHORTCUTS\npython anydl.py", "open", false)
+                        stop()
+                    }
                     showNotification("Compressing… the result opens when it is done.", "AnyDL", false)
                     if @compression contains "HEVC 4K" {
                         @result = encodeVideoHEVC4K(@media)
@@ -836,14 +860,13 @@ repeat round for 60 {
            lost when the menu is closed. */
         @savedWhere = ""
         if @edits == "Save" {
-            /* Put into a-Shell under a plain name, then moved (in the
-               background) into AnyDL › Edited as name-edited-time.ext. */
-            const editName = fileDetailOf(@result, "Name")
-            const editExtension = fileDetailOf(@result, "File Extension")
-            @editBase = replaceText("[^A-Za-z0-9_-]+", "-", "{editName}", false, true)
-            const editFile = setName(@result, "anydl_edit_{@editBase}.{editExtension}", true)
+            /* Put into a-Shell under a fixed name, then moved (in the
+               background) into AnyDL › Edited with the date and time as
+               its name. The command holds no text from the video itself,
+               which iOS would treat as content to ask about again. */
+            const editFile = setName(@result, "anydl_edit", false)
             aShellPut(editFile, true)
-            aShellRun("dash -c 'mkdir -p $HOME/Documents/AnyDL/Edited; mv -f $SHORTCUTS/anydl_edit_{@editBase}.{editExtension} $HOME/Documents/AnyDL/Edited/{@editBase}-edited-$(date +%H%M%S).{editExtension}'", "close", false)
+            aShellRun("dash -c 'mkdir -p $HOME/Documents/AnyDL/Edited; cd $SHORTCUTS; for f in anydl_edit.*; do mv -f $f $HOME/Documents/AnyDL/Edited/Edited-$(date +%Y%m%d-%H%M%S)$(echo $f | sed s/anydl_edit//); done'", "close", false)
             @savedWhere = " · saved in Files › a-Shell › AnyDL › Edited"
         }
         if @resultKind == "audio" {

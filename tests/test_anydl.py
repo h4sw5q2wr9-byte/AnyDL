@@ -354,8 +354,8 @@ class FakeResponse:
         return False
 
 
-@pytest.mark.parametrize("latest,offered", [("v9.9", "9.9"), ("v3.17", "3.17"), ("v4.0", "4.0"),
-                                            ("v3.16", None), ("v3.9", None), ("v2.7", None)])
+@pytest.mark.parametrize("latest,offered", [("v9.9", "9.9"), ("v3.18", "3.18"), ("v4.0", "4.0"),
+                                            ("v3.17", None), ("v3.9", None), ("v2.7", None)])
 def test_update_check(anydl, monkeypatch, latest, offered):
     monkeypatch.setattr(anydl.urllib.request, "urlopen",
                         lambda *a, **k: FakeResponse(json.dumps({"tag_name": latest}).encode()))
@@ -880,3 +880,52 @@ def test_the_edited_folder_stays_where_it_is(anydl):
     assert not (anydl.library / "Playlists" / "Edited").exists()
     anydl.write_library_summary()
     assert all((anydl.library / f).is_dir() for f in ("Videos", "Audio", "Photos", "Files", "Playlists", "Edited"))
+
+
+# ---------------------------------------------------------------- compress to a size
+
+import shutil as _shutil
+import subprocess as _subprocess
+needs_ffmpeg = pytest.mark.skipif(not _shutil.which("ffmpeg"), reason="ffmpeg is not installed")
+
+
+def make_video(path, seconds=4, size="1280x720"):
+    _subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i",
+                     "testsrc2=size=%s:rate=30:duration=%d" % (size, seconds), "-f", "lavfi", "-i",
+                     "sine=frequency=440:duration=%d" % seconds, "-c:v", "libx264", "-b:v", "4M",
+                     "-c:a", "aac", "-shortest", str(path)], check=True)
+
+
+@needs_ffmpeg
+def test_mp4_duration(anydl, tmp_path):
+    clip = tmp_path / "clip.mov"
+    make_video(clip, seconds=4)
+    assert abs(anydl.mp4_duration(str(clip)) - 4) < 0.2
+    (tmp_path / "junk.mov").write_bytes(b"not a video")
+    assert anydl.mp4_duration(str(tmp_path / "junk.mov")) is None
+
+
+def test_compress_plan(anydl):
+    video, audio, height, goal = anydl.compress_plan(100_000_000, 60, "half")
+    assert goal == 50_000_000 and height is None and 6000 < (video + audio) < 7000
+    video, audio, height, goal = anydl.compress_plan(100_000_000, 600, "10")
+    assert goal < 10_000_000 and height == 480 and audio == 64
+
+
+@needs_ffmpeg
+def test_compress_to_half(anydl, monkeypatch):
+    make_video(anydl.base / "anydl_compress_in.mov", seconds=4)
+    before = (anydl.base / "anydl_compress_in.mov").stat().st_size
+    assert run_job(anydl, "compress", "half") == "VIEW"
+    edited = list((anydl.library / "Edited").glob("Compressed *.mp4"))
+    assert len(edited) == 1
+    assert edited[0].stat().st_size < before * 0.75
+    assert not list(anydl.base.glob("anydl_compress_in*"))              # the copy is removed
+    assert anydl.commands[-1].startswith('view "')
+
+
+@needs_ffmpeg
+def test_already_under_the_size(anydl):
+    make_video(anydl.base / "anydl_compress_in.mov", seconds=2, size="320x180")
+    assert run_job(anydl, "compress", "25").startswith("This video is already")
+    assert not list((anydl.library / "Edited").glob("*.mp4")) if (anydl.library / "Edited").exists() else True

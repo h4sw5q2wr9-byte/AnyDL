@@ -45,6 +45,7 @@ import mimetypes
 import os
 import re
 import shutil
+import struct
 import site
 import ssl
 import subprocess
@@ -56,7 +57,7 @@ import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
 
-VERSION = "3.16"
+VERSION = "3.17"
 
 BASE = os.environ.get("ANYDL_DIR") or os.environ.get("SHORTCUTS") or os.getcwd()
 TMP = os.path.join(BASE, "anydl_tmp")
@@ -1776,6 +1777,120 @@ def download_playlist(job):
     return len(files)
 
 
+# ---------------------------------------------------------------- compress
+
+# Media tools › Compress video › Half the size / Under 25 MB / Under 10 MB.
+# iOS's own Encode Media can only lower the resolution, so a video that is
+# already small stays the same size. ffmpeg in a-Shell can aim at a size:
+# the bitrate follows from the length, and the picture is only made
+# smaller when that bitrate would look poor at full size.
+COMPRESS_INPUT = "anydl_compress_in"
+
+
+def mp4_duration(path):
+    """Seconds, from the MP4/MOV header (mvhd), or None."""
+    try:
+        with open(path, "rb") as f:
+            end = os.fstat(f.fileno()).st_size
+
+            def boxes(start, stop):
+                pos = start
+                while pos + 8 <= stop:
+                    f.seek(pos)
+                    head = f.read(8)
+                    size, kind = struct.unpack(">I4s", head)
+                    header = 8
+                    if size == 1:
+                        size = struct.unpack(">Q", f.read(8))[0]
+                        header = 16
+                    elif size == 0:
+                        size = stop - pos
+                    if size < header:
+                        return
+                    yield kind, pos + header, pos + size
+                    pos += size
+
+            for kind, body, stop in boxes(0, end):
+                if kind != b"moov":
+                    continue
+                for inner, ibody, _ in boxes(body, stop):
+                    if inner == b"mvhd":
+                        f.seek(ibody)
+                        version = f.read(1)[0]
+                        f.read(3)
+                        if version == 1:
+                            f.read(16)
+                            scale, length = struct.unpack(">IQ", f.read(12))
+                        else:
+                            f.read(8)
+                            scale, length = struct.unpack(">II", f.read(8))
+                        return length / scale if scale else None
+    except (OSError, struct.error, IndexError):
+        pass
+    return None
+
+
+def compress_plan(size, seconds, target):
+    """(video kbps, audio kbps, max height or None, goal bytes) for a target."""
+    goal = int(target) * 1000 * 1000 * 0.94 if target.isdigit() else size * 0.5
+    total = goal * 8 / max(seconds, 1) / 1000
+    audio = 96 if total > 500 else 64
+    video = max(120, int(total - audio))
+    height = 480 if video < 700 else 720 if video < 1800 else 1080 if video < 5000 else None
+    return video, audio, height, goal
+
+
+def compress_video(lines):
+    target = (lines[0].strip().lower() if lines else "half") or "half"
+    names = [n for n in sorted(os.listdir(BASE)) if n.startswith(COMPRESS_INPUT)]
+    if not names:
+        raise Failed("The video to compress is gone. Choose it again in Media tools.")
+    src = os.path.join(BASE, names[0])
+    size = os.path.getsize(src)
+    seconds = mp4_duration(src)
+    if not seconds:
+        raise Failed("Could not read how long this video is, so it cannot be compressed to a size.")
+    video, audio, height, goal = compress_plan(size, seconds, target)
+    if goal >= size:
+        os.remove(src)
+        raise Failed("This video is already %s, under %s MB." % (short_size(size), target))
+    say("Compressing %s (%s) to about %s…" % (short_size(size), short_time(seconds), short_size(goal)))
+    say("This can take a while for long videos.")
+    work = new_folder("compress")
+    out = os.path.join(work, "compressed.mp4")
+    scale = ["-vf", "scale=-2:'min(%d,ih)'" % height] if height else []
+    for encoder in ("h264_videotoolbox", "libx264"):        # the iPhone's, then software
+        cmd = (["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", src] + scale +
+               ["-c:v", encoder, "-b:v", "%dk" % video, "-maxrate", "%dk" % int(video * 1.3),
+                "-bufsize", "%dk" % (video * 2), "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "%dk" % audio, "-movflags", "+faststart", out])
+        try:
+            ok = subprocess.call(cmd) == 0
+        except Exception:
+            ok = False
+        if ok and os.path.exists(out) and os.path.getsize(out) > 0:
+            break
+    else:
+        raise Failed("ffmpeg could not compress this video.")
+    new_size = os.path.getsize(out)
+    os.remove(src)
+    if new_size >= size:
+        raise Failed("This video could not get smaller (%s stays %s)." % (short_size(size), short_size(new_size)))
+    folder = os.path.join(VISIBLE_DIR, EDITED_FOLDER)
+    os.makedirs(folder, exist_ok=True)
+    dest = unique_path(folder, "Compressed %s.mp4" % time.strftime("%Y-%m-%d %H.%M.%S"))
+    shutil.move(out, dest)
+    write_status("VIEW")
+    say()
+    rule()
+    wrap("✓ %s → %s (%d%% smaller)" % (short_size(size), short_size(new_size),
+                                       round(100 - 100.0 * new_size / size)), indent="", then="  ")
+    wrap("In Files › a-Shell › AnyDL › Edited", indent="  ")
+    write_library_summary()
+    show_in_ashell(dest)
+    sys.exit(0)
+
+
 # ---------------------------------------------------------------- updates
 
 def version_tuple(text):
@@ -2128,7 +2243,7 @@ def read_job():
     if not payload:
         return None, [], options
     mode = payload[0].lower()
-    if mode in ("pick", "playlist", "again", "clear", "resume"):
+    if mode in ("pick", "playlist", "again", "clear", "resume", "compress"):
         return mode, payload[1:], options
     rest = " ".join(payload[1:]) if mode in MODES else " ".join(payload)
     if mode not in MODES:
@@ -2228,7 +2343,8 @@ def main():
     cleanup_previous(keep_candidates=(mode in ("pick", "playlist")))
     titles = {"video": "Video", "audio": "Audio", "gallery": "Gallery", "file": "File",
               "pick": "Your picks", "playlist": "Playlist", "again": "Download again",
-              "clear": "Clear downloads", "resume": "Continue download"}
+              "clear": "Clear downloads", "resume": "Continue download",
+              "compress": "Compress video"}
     host = ""
     if args and mode in MODES:
         host = (urllib.parse.urlsplit(args[0]).hostname or "").replace("www.", "")
@@ -2249,6 +2365,8 @@ def main():
             if mode not in MODES:
                 mode = "video"
             say(entry.get("title", "")[:width() - 1])
+        if mode == "compress":
+            compress_video(args)
         if mode == "pick":
             files = publish(run_pick(args))
         elif mode in ("playlist", "resume"):
