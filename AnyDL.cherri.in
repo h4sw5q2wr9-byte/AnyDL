@@ -172,7 +172,7 @@ const welcomeData = base64Decode(welcomeText)
 const welcomePage = setName(welcomeData, "Welcome to AnyDL.html", true)
 const welcomeFlag = getFile("AnyDL/welcome.txt", nil, false)
 @welcomed = "{welcomeFlag}"
-if !@welcomed {
+if @welcomed !contains "Welcome" {
     quicklook(welcomePage)
     menu "Ready to start?" {
         item "I have a-Shell, let's go":
@@ -246,7 +246,7 @@ const resumeFile = aShellGet("anydl_resume.txt", false, true)
 const found = getURLs("{ShortcutInput}")
 @link = getFirstItem(found)
 @shared
-@sharedKind = ""
+@sharedKind = "none"
 @view = "home"
 @videoTypes = "mov mp4 m4v 3gp avi mkv webm hevc"
 @photoTypes = "heic heif jpg jpeg png gif webp tiff tif bmp dng avif"
@@ -276,7 +276,9 @@ const scriptFile = setName(scriptData, "anydl.py", true)
 /* One loop, one menu at a time: @view names the menu to show, and every
    submenu has Back. Starting a download or opening Files ends the
    shortcut. Menus are vCards so each row has an icon and a subtitle. */
-@mode = ""
+/* Texts are never checked for "has a value": iOS counts an empty text as a
+   value. Variables that may be unset start as "none" instead. */
+@mode = "none"
 @libraryLoaded = false
 repeat round for 60 {
 
@@ -378,7 +380,7 @@ repeat round for 60 {
     }
 
     /* -------------------------------------------- Download. */
-    if @mode {
+    if @mode != "none" {
         /* Video quality for this download, when the setting says to ask. */
         @extra = ""
         if @mode == "video" {
@@ -404,21 +406,21 @@ repeat round for 60 {
        file extension, so each tool only ever gets the kind it can handle. */
     if @view == "tools" {
         if @shared {
-            if !@sharedKind {
+            if @sharedKind == "none" {
                 const sharedExtension = fileDetailOf(@shared, "File Extension")
                 @extension = lowercase("{sharedExtension}")
                 @sharedKind = "other"
-                if @videoTypes contains @extension {
-                    @sharedKind = "video"
-                }
-                if @photoTypes contains @extension {
-                    @sharedKind = "photo"
-                }
-                if @audioTypes contains @extension {
-                    @sharedKind = "audio"
-                }
-                if !@extension {
-                    @sharedKind = "other"
+                const realExtension = matchText('^[a-z0-9]+$', "{@extension}")
+                if realExtension {
+                    if @videoTypes contains @extension {
+                        @sharedKind = "video"
+                    }
+                    if @photoTypes contains @extension {
+                        @sharedKind = "photo"
+                    }
+                    if @audioTypes contains @extension {
+                        @sharedKind = "audio"
+                    }
                 }
             }
             if @sharedKind == "video" {
@@ -454,7 +456,7 @@ repeat round for 60 {
             @view = "tools-audio"
         }
         @shared = nil
-        @sharedKind = ""
+        @sharedKind = "none"
     }
 
     @result = nil
@@ -478,7 +480,7 @@ repeat round for 60 {
         if @tool == "Back" {
             @view = "tools"
             @shared = nil
-            @sharedKind = ""
+            @sharedKind = "none"
         } else {
             @media = nil
             if @sharedKind == "video" {
@@ -582,7 +584,7 @@ repeat round for 60 {
         if @tool == "Back" {
             @view = "tools"
             @shared = nil
-            @sharedKind = ""
+            @sharedKind = "none"
         } else {
             @media = nil
             if @sharedKind == "photo" {
@@ -711,7 +713,7 @@ repeat round for 60 {
         if @tool == "Back" {
             @view = "tools"
             @shared = nil
-            @sharedKind = ""
+            @sharedKind = "none"
         } else {
             @media = nil
             if @sharedKind == "audio" {
@@ -843,7 +845,7 @@ repeat round for 60 {
             @view = "library"
             const historyFile = aShellGet("anydl_history.txt", false, true)
             @historyText = "{historyFile}"
-            if !@historyText {
+            if @historyText !contains "1." {
                 alert("Nothing has been downloaded yet.", "Recent downloads")
             } else {
                 const historyLines = splitText("{@historyText}", "\n")
@@ -1069,7 +1071,7 @@ repeat round for 60 {
             }
         }
         if @setting == "Clear downloads" {
-            @clearWhat = ""
+            @clearWhat = "none"
             menu "Clear downloads ({@librarySummary})" {
                 item "Delete everything":
                     @clearWhat = "all"
@@ -1078,7 +1080,7 @@ repeat round for 60 {
                 item "Cancel":
                     nothing()
             }
-            if @clearWhat {
+            if @clearWhat != "none" {
                 aShellPut(scriptFile, true)
                 const clearText = "clear\n{@clearWhat}"
                 const clearFile = setName(clearText, "anydl_job.txt", true)

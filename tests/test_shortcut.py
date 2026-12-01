@@ -120,3 +120,21 @@ def test_the_playlist_result_offers_continue():
     saved = second_half[second_half.index('if @status == "SAVED"'):]
     assert 'item "Continue download":' in saved
     assert saved.index('item "Continue download":') < saved.index('item "Open in Files":')
+
+
+def test_no_text_is_checked_for_having_a_value():
+    """iOS counts an empty text ("") as a value, so `if @x` / `if !@x` on a
+    variable that holds text is always true / false. Such variables are
+    compared with a word instead ("none")."""
+    checked = set(re.findall(r"if !?@(\w+) \{", code))
+    texty = set(re.findall(r'@(\w+) = "', code))           # "..." or "{...}" text
+    # Checked straight after a match action, which gives nothing when there
+    # is no match; the text is only its fallback, set inside that check.
+    fine = {"librarySummary"}
+    assert not (checked & texty) - fine, sorted((checked & texty) - fine)
+
+
+def test_cancel_never_clears_downloads():
+    storage = blocks()["storage"]
+    assert '@clearWhat = "none"' in storage
+    assert 'if @clearWhat != "none" {' in storage

@@ -56,7 +56,7 @@ import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
 
-VERSION = "3.9"
+VERSION = "3.10"
 
 BASE = os.environ.get("ANYDL_DIR") or os.environ.get("SHORTCUTS") or os.getcwd()
 TMP = os.path.join(BASE, "anydl_tmp")
@@ -645,7 +645,14 @@ def write_library_summary():
 
 
 def clear_library(which):
-    old = "old" in which.lower()
+    which = (which or "").strip().lower()
+    if which not in ("all", "old"):
+        # Only an explicit choice deletes anything.
+        with open(MESSAGE_FILE, "w", encoding="utf-8") as f:
+            f.write("Nothing was deleted.")
+        say("Nothing was deleted.")
+        return
+    old = which == "old"
     count, size = delete_files(library_files(older_than_days=7 if old else None))
     what = "older than a week" if old else ""
     message = ("Deleted %d download%s %s(%s)." % (count, "" if count == 1 else "s",

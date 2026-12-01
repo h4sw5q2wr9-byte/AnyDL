@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.10
+
+**Fixed**
+
+- Media tools, My downloads, Settings and Download a link opened a-Shell
+  with a "no link" error instead of their menu. The shortcut checked
+  whether some texts were empty in a way iOS does not support: it counts
+  an empty text as a value. The same mistake kept a video or photo shared
+  to AnyDL from opening its tools, and could make Cancel in Clear
+  downloads delete everything. All such checks now compare with a word.
+- Clear downloads only deletes after an explicit choice.
+
 ## 3.9
 
 **Improved**

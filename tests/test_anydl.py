@@ -354,7 +354,8 @@ class FakeResponse:
         return False
 
 
-@pytest.mark.parametrize("latest,offered", [("v9.9", "9.9"), ("v3.10", "3.10"), ("v3.0", None), ("v2.7", None)])
+@pytest.mark.parametrize("latest,offered", [("v9.9", "9.9"), ("v3.11", "3.11"), ("v4.0", "4.0"),
+                                            ("v3.10", None), ("v3.9", None), ("v2.7", None)])
 def test_update_check(anydl, monkeypatch, latest, offered):
     monkeypatch.setattr(anydl.urllib.request, "urlopen",
                         lambda *a, **k: FakeResponse(json.dumps({"tag_name": latest}).encode()))
@@ -730,3 +731,13 @@ def test_a_playlist_is_gone_through_once(anydl, monkeypatch, tmp_path):
     assert len(runs) == 1                     # all formats in one choice list
     (spec, _), (single, _) = anydl.video_formats("Best", "Any", "Most compatible")
     assert runs[0] == spec + "/" + single
+
+
+@pytest.mark.parametrize("choice", ["", " ", "cancel", "none"])
+def test_clear_needs_an_explicit_choice(anydl, choice):
+    videos = anydl.library / "Videos"
+    videos.mkdir(parents=True)
+    (videos / "keep.mp4").write_bytes(b"x")
+    anydl.clear_library(choice)
+    assert (videos / "keep.mp4").exists()
+    assert (anydl.base / "anydl_message.txt").read_text() == "Nothing was deleted."
