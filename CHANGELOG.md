@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.16
+
+**Changed**
+
+- **Reset AnyDL** is now in Settings itself, and **After download** moved to
+  Settings › Downloads, where the other download settings are.
+- Every menu row, button and list row fits on an iPhone screen without
+  being cut off; longer texts were shortened, and a test keeps it that way.
+- Continue download shows the progress first ("11 of 36 saved · title"),
+  so only the end of a long title can be cut off.
+- Removing the download tools during a reset shows a tidy a-Shell screen.
+- Allow everything, the welcome page and the README explain what happens
+  after Don't Allow, and how to change it in the shortcut's Privacy details.
+
 ## 3.15
 
 **Improved**

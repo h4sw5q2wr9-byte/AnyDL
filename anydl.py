@@ -56,7 +56,7 @@ import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
 
-VERSION = "3.15"
+VERSION = "3.16"
 
 BASE = os.environ.get("ANYDL_DIR") or os.environ.get("SHORTCUTS") or os.getcwd()
 TMP = os.path.join(BASE, "anydl_tmp")
@@ -664,7 +664,7 @@ def write_state():
         try:
             with open(RESUME_INFO, encoding="utf-8") as f:
                 resume = f.read().strip()
-            if resume.endswith(" saved"):
+            if " saved" in resume:
                 lines.append("resume=%s" % resume)
         except OSError:
             pass
@@ -1709,7 +1709,8 @@ def write_resume_info(job):
     done = len(playlist_media(job["folder"]))
     title = re.sub(r'[;"\\]', " ", job.get("title") or "Playlist")[:40].strip()
     with open(RESUME_INFO, "w", encoding="utf-8") as f:
-        f.write("%s · %d of %d saved" % (title, done, job["amount"]))
+        # Progress first: a menu row cuts long text off at the end.
+        f.write("%d of %d saved · %s" % (done, job["amount"], title))
 
 
 def download_playlist(job):

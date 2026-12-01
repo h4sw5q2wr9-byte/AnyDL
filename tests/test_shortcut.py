@@ -169,7 +169,7 @@ def test_the_script_is_only_unpacked_when_a_shell_needs_it():
 
 
 def test_reset_runs_in_the_background_and_asks_first():
-    storage = blocks()["storage"]
+    storage = blocks()["settings"]
     assert '@resetWhat = "none"' in storage and 'if @resetWhat != "none" {' in storage
     for command in ("rm -rf $HOME/Documents/AnyDL", "rm -f $SHORTCUTS/anydl*"):
         assert 'aShellRun("%s", "close", false)' % command in storage
@@ -203,3 +203,23 @@ def test_allow_everything_covers_each_kind_of_question():
                    "Paste from Other Apps"):
         assert switch in step, switch
     assert "rm -f $SHORTCUTS/anydl_permission" in step               # test copies are removed
+
+
+def test_every_text_fits_on_an_iphone():
+    """Measured on an iPhone: longer text is cut off with "…"."""
+    items = re.findall(r'item "([^"]+)":', code)
+    assert all(len(i) <= 27 for i in items), [i for i in items if len(i) > 27]
+    assert all(len(t) <= 22 for t, _, _ in cards), [t for t, _, _ in cards if len(t) > 22]
+    # a {variable} in a subtitle is counted as 10 characters
+    shown = lambda st: re.sub(r"\{[^}]+\}", "x" * 10, st.replace("__VERSION__", "3.16"))
+    long = [st for _, st, _ in cards if len(shown(st)) > 37]
+    assert not long, long
+    rows = [x for l in re.findall(r"list\(([^)]*)\)", code) for x in re.findall(r'"([^"]+)"', l)]
+    assert all(len(r) <= 30 for r in rows), [r for r in rows if len(r) > 30]
+
+
+def test_reset_is_in_settings():
+    settings = blocks()["settings"]
+    assert "@@CARD(Reset AnyDL|" in settings and 'if @setting == "Reset AnyDL" {' in settings
+    assert "Reset AnyDL" not in blocks()["storage"]
+    assert 'if @setting == "After download" {' in blocks()["settings-downloads"]

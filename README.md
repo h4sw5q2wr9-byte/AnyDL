@@ -236,6 +236,13 @@ Settings › Shortcuts):
 
 Saving to Photos and opening Files each ask once, the first time.
 
+**Tapped Don't Allow?** Shortcuts cannot work around a refusal: AnyDL stops at
+the step that needs it, every time. Refusing notifications only means you get
+none; refusing a-Shell or Photos stops AnyDL wherever it needs them. To undo
+it, open the Shortcuts app, open AnyDL (tap ••• on it), tap **(i)** at the
+bottom, then **Privacy**, and allow it again or tap **Reset Privacy** to be
+asked again.
+
 ### YouTube says I'm a bot
 
 Sometimes YouTube answers "Sign in to confirm you're not a bot". It decides

@@ -239,7 +239,7 @@ if @state !contains "welcomed=yes" {
         menu "Ready to start?" {
             item "I have a-Shell, let's go":
                 @askPermissions = true
-            item "Get a-Shell from the App Store":
+            item "Get a-Shell (App Store)":
                 openURL("https://apps.apple.com/app/a-shell/id1473805438")
                 stop()
             item "Open the setup guide":
@@ -405,7 +405,7 @@ repeat round for 60 {
                     aShellPut(resumeJobFile, true)
                     aShellRun("cd $SHORTCUTS\npython anydl.py", "open", false)
                     stop()
-                item "Stop it and keep what is saved":
+                item "Stop, keep what is saved":
                     @resumeStop = @resume
                     @resume = "stopped"
                     @settingsChanged = true
@@ -498,8 +498,8 @@ repeat round for 60 {
     }
     if @view == "tools" {
         @toolItems: array
-        @toolItems += "@@CARD(Video tools|Compress, trim, speed, rotate, GIF, audio|video)@@"
-        @toolItems += "@@CARD(Photo tools|Compress, resize, convert, background, privacy|gallery)@@"
+        @toolItems += "@@CARD(Video tools|Compress, trim, speed, GIF, more|video)@@"
+        @toolItems += "@@CARD(Photo tools|Compress, resize, convert, more|gallery)@@"
         @toolItems += "@@CARD(Audio tools|Trim, convert, speed|audio)@@"
         @toolItems += "@@CARD(Back|To the main menu|back)@@"
         @toolText = "{@toolItems}"
@@ -527,7 +527,7 @@ repeat round for 60 {
     /* Video tools. */
     if @view == "tools-video" {
         @videoItems: array
-        @videoItems += "@@CARD(Compress video|Make it smaller to share or save space|compress)@@"
+        @videoItems += "@@CARD(Compress video|Smaller, to share or save space|compress)@@"
         @videoItems += "@@CARD(Trim|Cut it shorter|trim)@@"
         @videoItems += "@@CARD(Change speed|Slow motion or double speed|fps)@@"
         @videoItems += "@@CARD(Rotate|Turn it a quarter or half turn|rotate)@@"
@@ -566,14 +566,14 @@ repeat round for 60 {
                 @sizeBefore = "{videoSizeBefore}"
                 @resultKind = "video"
                 if @tool == "Compress video" {
-                    @compressions = list("Small · 540p, the smallest file", "Medium · 720p, good for sharing", "HEVC · same 1080p, about half the size", "Large · 1080p, for 4K videos", "HEVC 4K · for 4K videos")
+                    @compressions = list("Small · 540p, smallest", "Medium · 720p, for sharing", "HEVC · 1080p, about half", "Large · 1080p, for 4K videos", "HEVC 4K · for 4K videos")
                     const compressPicked = chooseFromList(@compressions, "Compress (now {@sizeBefore}). A lower resolution saves the most; HEVC keeps the resolution.")
                     @compression = "{compressPicked}"
                     showNotification("Compressing… the result opens when it is done.", "AnyDL", false)
                     if @compression contains "HEVC 4K" {
                         @result = encodeVideoHEVC4K(@media)
                     }
-                    if @compression contains "HEVC · same 1080p" {
+                    if @compression contains "HEVC · 1080p" {
                         @result = encodeVideo(@media, "HEVC 1920×1080")
                     }
                     if @compression contains "Small" {
@@ -631,8 +631,8 @@ repeat round for 60 {
     /* Photo tools. */
     if @view == "tools-photo" {
         @photoItems: array
-        @photoItems += "@@CARD(Compress photo|Make it smaller to share or save space|photocompress)@@"
-        @photoItems += "@@CARD(Resize|Fewer pixels: 1080 px, 2048 px, half, quarter|resize)@@"
+        @photoItems += "@@CARD(Compress photo|Smaller, to share or save space|photocompress)@@"
+        @photoItems += "@@CARD(Resize|1080 px, 2048 px, half or quarter|resize)@@"
         @photoItems += "@@CARD(Convert|To JPEG, PNG or HEIF|convert)@@"
         @photoItems += "@@CARD(Remove background|Keep only the subject|removebg)@@"
         @photoItems += "@@CARD(Remove location & info|Strip where and how it was taken|privacy)@@"
@@ -678,7 +678,7 @@ repeat round for 60 {
                     @longest = number(photoHeight)
                 }
                 if @tool == "Compress photo" {
-                    @photoSizes = list("Small · 1280 px, JPEG", "Medium · 2048 px, JPEG", "Full size · JPEG", "Full size · HEIF, the smallest file")
+                    @photoSizes = list("Small · 1280 px, JPEG", "Medium · 2048 px, JPEG", "Full size · JPEG", "Full size · HEIF, smallest")
                     const photoSizePicked = chooseFromList(@photoSizes, "Compress (now {@sizeBefore}, {@longest} px on the longest side)")
                     @photoSize = "{photoSizePicked}"
                     @scaled = @media
@@ -784,7 +784,7 @@ repeat round for 60 {
                 menu "Which audio?" {
                     item "Choose from Files":
                         @media = selectFile()
-                    item "The sound of a video in Photos":
+                    item "Sound of a video in Photos":
                         const soundVideo = pickVideoFromPhotos()
                         showNotification("Getting the sound…", "AnyDL", false)
                         @media = encodeAudio(soundVideo, "M4A")
@@ -914,7 +914,7 @@ repeat round for 60 {
     /* -------------------------------------------- My downloads. */
     if @view == "library" {
         @libraryItems: array
-        @libraryItems += "@@CARD(Recent downloads|Download again or open the original link|recent)@@"
+        @libraryItems += "@@CARD(Recent downloads|Download again or open the link|recent)@@"
         @libraryItems += "@@CARD(Browse folders|{@librarySummary}|folders)@@"
         @libraryItems += "@@CARD(Back|To the main menu|back)@@"
         @libraryMenuText = "{@libraryItems}"
@@ -1003,7 +1003,7 @@ repeat round for 60 {
        about all of them now, together, instead of in the middle of a
        download. Nothing is changed: test files are deleted again. */
     if @view == "permissions" {
-        alert("iOS will now ask about each kind of access AnyDL uses, one after another: a-Shell, sending and getting files, the internet, notifications, Photos, and sending a photo to a-Shell (a copy, deleted right after). Tap Always Allow (or Allow) every time.", "Allow everything")
+        alert("iOS will now ask about each kind of access AnyDL uses, one after another: a-Shell, sending and getting files, the internet, notifications, Photos, and sending a photo to a-Shell (a copy, deleted right after). Tap Always Allow (or Allow) every time. If you tap Don't Allow, AnyDL stops at that step; to change it, open AnyDL in the Shortcuts app, tap (i) › Privacy and allow it, or tap Reset Privacy.", "Allow everything")
         aShellRun("echo AnyDL", "close", false)
         const allowText = "AnyDL permission check"
         const allowFile = setName(allowText, "anydl_permission.txt", true)
@@ -1036,12 +1036,12 @@ repeat round for 60 {
     /* -------------------------------------------- Settings. */
     if @view == "settings" {
         @settingItems: array
-        @settingItems += "@@CARD(Downloads|{@quality} · {@fps} · {@audio} audio · subtitles {@subtitles}|downloads)@@"
-        @settingItems += "@@CARD(After download|{@after}|after)@@"
+        @settingItems += "@@CARD(Downloads|{@quality} · {@audio} audio · more|downloads)@@"
         @settingItems += "@@CARD(Storage|{@librarySummary} · keep {@keep}|storage)@@"
         @settingItems += "@@CARD(YouTube sign-in|{@signIn} · for the bot check|signin)@@"
-        @settingItems += "@@CARD(Updates|Automatic checks {@updates} · Check now|updates)@@"
-        @settingItems += "@@CARD(Help & setup|AnyDL __VERSION__ · allow everything, guide|help)@@"
+        @settingItems += "@@CARD(Updates|Auto check {@updates} · Check now|updates)@@"
+        @settingItems += "@@CARD(Reset AnyDL|Delete everything, start fresh|reset)@@"
+        @settingItems += "@@CARD(Help & setup|AnyDL __VERSION__ · permissions, guide|help)@@"
         @settingItems += "@@CARD(Back|To the main menu|back)@@"
         @settingText = "{@settingItems}"
         @settingFile = setName(@settingText, "settings.vcf", true)
@@ -1057,10 +1057,34 @@ repeat round for 60 {
         if @setting == "Storage" {
             @view = "storage"
         }
-        if @setting == "After download" {
-            @afterModes = list("Keep in Files", "Preview", "Save to Photos")
-            @after = chooseFromList(@afterModes, "After download. Everything is always saved in Files › a-Shell › AnyDL; Keep in Files just opens that folder. Preview shows it first. Save to Photos also adds photos and videos up to 50 MB to Photos; bigger ones open in a preview.")
-            @settingsChanged = true
+        if @setting == "Reset AnyDL" {
+            @resetWhat = "none"
+            menu "Reset AnyDL? This deletes all downloads, edits, history, settings and your cookies.txt, so AnyDL starts like new. It cannot be undone." {
+                item "Reset AnyDL":
+                    @resetWhat = "files"
+                item "Reset, remove tools too":
+                    @resetWhat = "tools"
+                item "Cancel":
+                    nothing()
+            }
+            if @resetWhat != "none" {
+                /* In the background (like SW-DLT's uninstall): a-Shell stays
+                   closed. The download tools are shared Python packages, so
+                   they are only removed when asked. */
+                aShellRun("rm -rf $HOME/Documents/AnyDL", "close", false)
+                aShellRun("rm -rf $SHORTCUTS/anydl_tmp", "close", false)
+                aShellRun("rm -f $SHORTCUTS/anydl*", "close", false)
+                const oldShortcutsFolder = getFile("AnyDL", nil, false)
+                if oldShortcutsFolder {
+                    deleteFiles(oldShortcutsFolder, true)
+                }
+                if @resetWhat == "tools" {
+                    aShellRun("clear\necho Removing AnyDL's download tools...\npip uninstall -y -q yt-dlp yt-dlp-ejs yt-dlp-apple-webkit-jsi gallery-dl\nclear\necho AnyDL was reset and its download tools were removed.", "open", false)
+                    stop()
+                }
+                alert("AnyDL was reset. Next time it starts like new, with the welcome page.", "Reset AnyDL")
+                stop()
+            }
         }
         if @setting == "YouTube sign-in" {
             menu "If YouTube keeps saying it thinks you are a bot, AnyDL can sign in with a cookies.txt from a browser where you are signed in to YouTube. Put the file in Files › a-Shell › AnyDL. Use a second Google account: YouTube may limit accounts used by downloaders." {
@@ -1142,6 +1166,7 @@ repeat round for 60 {
         @downloadItems += "@@CARD(Video format|{@codec}|codec)@@"
         @downloadItems += "@@CARD(Audio format|{@audio}|music)@@"
         @downloadItems += "@@CARD(Subtitles|{@subtitles}|subtitles)@@"
+        @downloadItems += "@@CARD(After download|{@after}|after)@@"
         @downloadItems += "@@CARD(Back|To Settings|back)@@"
         @downloadText = "{@downloadItems}"
         @downloadFile = setName(@downloadText, "download-settings.vcf", true)
@@ -1171,6 +1196,11 @@ repeat round for 60 {
             @audio = chooseFromList(@audioFormatChoices, "Audio format. MP3 adds the cover image and title.")
             @settingsChanged = true
         }
+        if @setting == "After download" {
+            @afterModes = list("Keep in Files", "Preview", "Save to Photos")
+            @after = chooseFromList(@afterModes, "After download. Everything is always saved in Files › a-Shell › AnyDL; Keep in Files just opens that folder. Preview shows it first. Save to Photos also adds photos and videos up to 50 MB to Photos; bigger ones open in a preview.")
+            @settingsChanged = true
+        }
         if @setting == "Subtitles" {
             @languages = list("Off", "English", "Dutch", "German", "French", "Spanish", "Portuguese", "Italian", "Polish", "Turkish", "Arabic", "Hindi", "Indonesian", "Japanese", "Korean", "Chinese")
             @subtitles = chooseFromList(@languages, "Subtitles built into downloaded videos. While a video plays, turn them on with the captions button. YouTube sometimes keeps them from downloaders; a-Shell says after each download whether they were added.")
@@ -1181,10 +1211,9 @@ repeat round for 60 {
     if @view == "storage" {
         @storageItems: array
         @storageItems += "@@CARD(Keep downloads|{@keep}|keep)@@"
-        @storageItems += "@@CARD(Save edits|{@edits} · Media tools results to Files|after)@@"
+        @storageItems += "@@CARD(Save edits|{@edits} · tool results to Files|after)@@"
         @storageItems += "@@CARD(Clear downloads|{@librarySummary}|clear)@@"
         @storageItems += "@@CARD(Open AnyDL folder|In Files › a-Shell › AnyDL|folders)@@"
-        @storageItems += "@@CARD(Reset AnyDL|Delete all its files and settings and start fresh|reset)@@"
         @storageItems += "@@CARD(Back|To Settings|back)@@"
         @storageText = "{@storageItems}"
         @storageFile = setName(@storageText, "storage.vcf", true)
@@ -1204,35 +1233,6 @@ repeat round for 60 {
             @keep = chooseFromList(@keepModes, "Delete downloads from the AnyDL folder automatically after:")
             @settingsChanged = true
         }
-        if @setting == "Reset AnyDL" {
-            @resetWhat = "none"
-            menu "Reset AnyDL? This deletes all downloads, edits, history, settings and your cookies.txt, so AnyDL starts like new. It cannot be undone." {
-                item "Reset AnyDL":
-                    @resetWhat = "files"
-                item "Reset and remove its download tools":
-                    @resetWhat = "tools"
-                item "Cancel":
-                    nothing()
-            }
-            if @resetWhat != "none" {
-                /* In the background (like SW-DLT's uninstall): a-Shell stays
-                   closed. The download tools are shared Python packages, so
-                   they are only removed when asked. */
-                aShellRun("rm -rf $HOME/Documents/AnyDL", "close", false)
-                aShellRun("rm -rf $SHORTCUTS/anydl_tmp", "close", false)
-                aShellRun("rm -f $SHORTCUTS/anydl*", "close", false)
-                const oldShortcutsFolder = getFile("AnyDL", nil, false)
-                if oldShortcutsFolder {
-                    deleteFiles(oldShortcutsFolder, true)
-                }
-                if @resetWhat == "tools" {
-                    aShellRun("pip uninstall -y yt-dlp yt-dlp-ejs yt-dlp-apple-webkit-jsi gallery-dl\necho\necho AnyDL was reset and its download tools were removed.", "open", false)
-                    stop()
-                }
-                alert("AnyDL was reset. Next time it starts like new, with the welcome page.", "Reset AnyDL")
-                stop()
-            }
-        }
         if @setting == "Open AnyDL folder" {
             if @libraryLink {
                 openURL("{@libraryLink}")
@@ -1246,7 +1246,7 @@ repeat round for 60 {
             menu "Clear downloads ({@librarySummary})" {
                 item "Delete everything":
                     @clearWhat = "all"
-                item "Delete downloads older than a week":
+                item "Delete older than a week":
                     @clearWhat = "old"
                 item "Cancel":
                     nothing()

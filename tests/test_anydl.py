@@ -354,8 +354,8 @@ class FakeResponse:
         return False
 
 
-@pytest.mark.parametrize("latest,offered", [("v9.9", "9.9"), ("v3.16", "3.16"), ("v4.0", "4.0"),
-                                            ("v3.15", None), ("v3.9", None), ("v2.7", None)])
+@pytest.mark.parametrize("latest,offered", [("v9.9", "9.9"), ("v3.17", "3.17"), ("v4.0", "4.0"),
+                                            ("v3.16", None), ("v3.9", None), ("v2.7", None)])
 def test_update_check(anydl, monkeypatch, latest, offered):
     monkeypatch.setattr(anydl.urllib.request, "urlopen",
                         lambda *a, **k: FakeResponse(json.dumps({"tag_name": latest}).encode()))
@@ -656,9 +656,9 @@ def test_a_stopped_playlist_can_be_continued(anydl, monkeypatch):
     message = (anydl.base / "anydl_message.txt").read_text()
     assert "Saved 1 video" in message and "3 could not be downloaded yet" in message
     assert "Continue download" in message                              # the button in Shortcuts
-    assert (anydl.base / "anydl_resume.txt").read_text() == "Big list · 1 of 4 saved"
+    assert (anydl.base / "anydl_resume.txt").read_text() == "1 of 4 saved · Big list"
     assert run_job(anydl, "resume") == "SAVED"
-    assert (anydl.base / "anydl_resume.txt").read_text() == "Big list · 2 of 4 saved"
+    assert (anydl.base / "anydl_resume.txt").read_text() == "2 of 4 saved · Big list"
     folder = anydl.library / "Playlists" / "Big list"
     assert sorted(f for f in os.listdir(folder) if not f.startswith(".")) == ["Ch - Clip 0.mp4", "Ch - Clip 1.mp4"]
 
@@ -668,7 +668,7 @@ def test_a_playlist_that_gets_nothing_says_why(anydl, monkeypatch):
     download, calls = fake_playlist(anydl, per_call=0, fail=True)
     monkeypatch.setattr(anydl, "try_ytdlp", download)
     assert run_job(anydl, "playlist", "4") == "Connection lost."
-    assert (anydl.base / "anydl_resume.txt").read_text() == "Big list · 0 of 4 saved"
+    assert (anydl.base / "anydl_resume.txt").read_text() == "0 of 4 saved · Big list"
 
 
 def test_missing_videos_can_be_tried_again(anydl, monkeypatch):
@@ -676,7 +676,7 @@ def test_missing_videos_can_be_tried_again(anydl, monkeypatch):
     download, calls = fake_playlist(anydl, per_call=1, only_first_player=True)
     monkeypatch.setattr(anydl, "try_ytdlp", download)
     assert run_job(anydl, "playlist", "3") == "SAVED"
-    assert (anydl.base / "anydl_resume.txt").read_text() == "Big list · 1 of 3 saved"
+    assert (anydl.base / "anydl_resume.txt").read_text() == "1 of 3 saved · Big list"
 
 
 def test_playlist_lines_show_what_happens(anydl, capsys):
