@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.18
+
+**Fixed**
+
+- YouTube videos could stop part-way with "Requested format is not
+  available". YouTube had refused the stream (HTTP 403), and AnyDL then
+  tried a single-file format that YouTube no longer offers, whose error
+  hid the real one. A refused stream, or a short list of formats, now tries
+  YouTube's other kinds of player first, with the same quality, and if
+  everything fails the first real reason is shown.
+
 ## 3.17
 
 **New**

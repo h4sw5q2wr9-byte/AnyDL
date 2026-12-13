@@ -57,7 +57,7 @@ import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
 
-VERSION = "3.17"
+VERSION = "3.18"
 
 BASE = os.environ.get("ANYDL_DIR") or os.environ.get("SHORTCUTS") or os.getcwd()
 TMP = os.path.join(BASE, "anydl_tmp")
@@ -158,6 +158,11 @@ BOT_FIX_STAMP = os.path.join(BASE, "anydl_botfix.txt")
 # only for their HLS formats), which AnyDL cannot generate on iOS.
 YOUTUBE_FALLBACK_CLIENTS = [["tv", "web_safari"], ["web_embedded", "tv_downgraded"], ["mweb"]]
 BOT_CHECK = re.compile(r"confirm you.re not a bot|LOGIN_REQUIRED|page needs to be reloaded", re.I)
+# YouTube refusing a stream part-way (an expired or blocked stream link), or
+# handing this kind of player a reduced list of formats: another kind of
+# YouTube player usually gets a stream that works.
+STREAM_REFUSED = re.compile(r"HTTP Error 403|Forbidden|giving up after|Did not get any data blocks|"
+                            r"Requested format is not available|fragment \d+ not found", re.I)
 # Errors about one video in a playlist (it is private or gone), not about
 # the whole download.
 ONE_VIDEO_GONE = re.compile(r"private|unavailable|removed|deleted|terminated|members|copyright", re.I)
@@ -1422,6 +1427,7 @@ def try_ytdlp(url, folder, audio=False, referer=None, options=None, playlist=0,
         fallbacks.remove(first_clients)
     attempts = [(fmt, merge, cover) for fmt, merge in formats for cover in ((True, False) if mp3 else (False,))]
 
+    errors = []
     i = 0
     while i < len(attempts):
         fmt, merge, cover = attempts[i]
@@ -1524,6 +1530,12 @@ def try_ytdlp(url, folder, audio=False, referer=None, options=None, playlist=0,
                                  if "youtube" in (info.get("extractor") or "").lower() else ""))
             except Exception as e:
                 error = clean_error(e)
+                errors.append(error)
+                if STREAM_REFUSED.search(error) and fallbacks and not BOT_CHECK.search(error):
+                    clients = fallbacks.pop(0)
+                    say("YouTube stopped the download; trying another way (%d of %d)…" % (
+                        len(YOUTUBE_FALLBACK_CLIENTS) - len(fallbacks), len(YOUTUBE_FALLBACK_CLIENTS)))
+                    continue
                 if BOT_CHECK.search(error) and fallbacks:
                     # Another kind of YouTube player often gets through.
                     clients = fallbacks.pop(0)
@@ -1560,6 +1572,10 @@ def try_ytdlp(url, folder, audio=False, referer=None, options=None, playlist=0,
         i += 1
     if not archive:
         empty(folder)
+    # A later fallback's "format is not available" hides why the download
+    # really stopped; report the first other reason instead.
+    if error and "format is not available" in error:
+        error = next((e for e in errors if "format is not available" not in e), error)
     raise Failed(error or "yt-dlp found nothing to download.")
 
 

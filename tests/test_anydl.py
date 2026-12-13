@@ -354,8 +354,8 @@ class FakeResponse:
         return False
 
 
-@pytest.mark.parametrize("latest,offered", [("v9.9", "9.9"), ("v3.18", "3.18"), ("v4.0", "4.0"),
-                                            ("v3.17", None), ("v3.9", None), ("v2.7", None)])
+@pytest.mark.parametrize("latest,offered", [("v9.9", "9.9"), ("v3.19", "3.19"), ("v4.0", "4.0"),
+                                            ("v3.18", None), ("v3.9", None), ("v2.7", None)])
 def test_update_check(anydl, monkeypatch, latest, offered):
     monkeypatch.setattr(anydl.urllib.request, "urlopen",
                         lambda *a, **k: FakeResponse(json.dumps({"tag_name": latest}).encode()))
@@ -929,3 +929,38 @@ def test_already_under_the_size(anydl):
     make_video(anydl.base / "anydl_compress_in.mov", seconds=2, size="320x180")
     assert run_job(anydl, "compress", "25").startswith("This video is already")
     assert not list((anydl.library / "Edited").glob("*.mp4")) if (anydl.library / "Edited").exists() else True
+
+
+# ---------------------------------------------------------------- YouTube cuts a stream off
+
+@needs_ytdlp
+def test_a_refused_stream_tries_other_players(anydl, monkeypatch, tmp_path):
+    tried = []
+
+    def extract(self, url, *a, **k):
+        clients = (self.params.get("extractor_args") or {}).get("youtube", {}).get("player_client")
+        tried.append((clients, self.params["format"]))
+        if clients is None:
+            raise yt_dlp.utils.DownloadError("ERROR: unable to download video data: HTTP Error 403: Forbidden")
+        folder = os.path.dirname(self.params["outtmpl"]["default"])
+        open(os.path.join(folder, "Ch ~~ Train ~~ Youtube ~~ a.mp4"), "wb").write(b"x")
+        return {}
+
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info", extract)
+    files = anydl.try_ytdlp("https://www.youtube.com/watch?v=a", str(tmp_path / "w"))
+    assert [c for c, _ in tried] == [None, ["tv", "web_safari"]]
+    assert tried[0][1] == tried[1][1]                     # same format, other player
+    assert os.path.basename(files[0]) == "Ch - Train.mp4"
+
+
+@needs_ytdlp
+def test_the_real_reason_is_reported(anydl, monkeypatch, tmp_path):
+    def extract(self, url, *a, **k):
+        if self.params.get("extractor_args"):
+            raise yt_dlp.utils.DownloadError("ERROR: [youtube] a: Requested format is not available")
+        raise yt_dlp.utils.DownloadError("ERROR: unable to download video data: HTTP Error 403: Forbidden")
+
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info", extract)
+    with pytest.raises(anydl.Failed) as failure:
+        anydl.try_ytdlp("https://www.youtube.com/watch?v=a", str(tmp_path / "w"))
+    assert "403" in str(failure.value)
